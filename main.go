@@ -7,9 +7,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "4.4.0"
+const version = "4.5.0"
 
-const minRequiredServerVersion = "16.9.5"
+const minRequiredServerVersion = "17.2.1"
 
 var config *Config
 

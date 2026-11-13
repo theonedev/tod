@@ -1,104 +1,49 @@
 ---
 name: fix-failed-build
-description: Fix a prompt-specified failed OneDev build when the request has no issue or pull request context.
+description: Fix a specified OneDev build failure in the current checkout.
 ---
 
 # Fix a failed OneDev build
 
-Inspect the failed build from the user's prompt and implement the fix in the
-current checkout.
+Use configured `tod` and the build reference from the prompt. Ask for the
+reference if it is missing. Keep the current checkout. Verify that
+`git symbolic-ref --short HEAD` identifies a branch and that
+`tod project current` identifies the build's project.
 
-## Prerequisites
+## Diagnose the failure
 
-- `tod` is installed and configured.
-- The current repository belongs to the same OneDev project as the failed
-  build.
-- The current checkout is on a branch.
+Read `tod build get <build>` and `tod build get-log <build>`. Check the
+project and `commitHash` in the build detail against the checkout. Use the
+failing commit as evidence and verify that the fix applies to the current
+branch before editing.
 
-## Stop on error
+If the log says a required dependency failed, get that build's detail.
 
-Run the workflow sequentially. On any unrecoverable command failure, missing
-required output, or failed precondition, report the command and error and
-stop. Do not continue the workflow.
+- Cancelled dependency. Report it as the blocker and stop.
+- Failure on the same commit. Diagnose that build instead, following
+  further required dependency failures as needed.
+- Failure on a different commit. Report the dependency as the cause of
+  the current failure and stop.
 
-## Workflow
+For these failure lines, take the exact report name inside the brackets.
+Preserve spaces and casing, and quote the name as one argument. Read the
+report before deciding on a fix.
 
-Given a required `<build-reference>` from the user prompt (e.g. `123`, `#123`,
-`myproject#123`, or `PROJ-123`):
+- `[<report>]: found problems with severity <severity> or higher` →
+  `tod build get-code-problems <build> "<report>" <severity>`.
+- `[<report>]: <count> not passed test cases` →
+  `tod build get-unit-test-report <build> "<report>"`. To download a referenced
+  artifact, add `--artifact <artifact-path> > <output-file>`.
 
-1. **Resolve the build reference.** Use the `<build-reference>` from the user
-   prompt. If the prompt does not provide a build reference, stop and ask for
-   the failed build reference.
+Use `tod build get-changes-since-success <build>` if the previous successful
+build helps explain the failure. Inspect `.onedev-buildspec.yml` for job
+configuration problems and run `tod build get-spec-schema` before changing it.
 
-2. **Verify the checkout context.** Do not prepare or switch checkouts.
+## Leave the fix in the checkout
 
-   Confirm that the current checkout is on a branch:
-   ```bash
-   git symbolic-ref --short HEAD
-   ```
-   If the command fails or reports a detached HEAD, stop and report that the
-   workflow requires a branch checkout.
+Make and verify the fix locally. Use `git status --short` to confirm what
+changed. Leave edits unstaged and uncommitted, with any push or OneDev
+comment outside this workflow.
 
-   Confirm the current project:
-   ```bash
-   tod project current
-   ```
-   Save the output as `<current-project>`.
-
-3. **Gather and examine build evidence.** Run:
-   ```bash
-   tod build get <build-reference>
-   tod build get-log <build-reference>
-   ```
-
-   Read the build detail and log content carefully to identify the failure.
-   Verify that the build belongs to `<current-project>` using the project
-   field in the build detail when present. If the build detail indicates a
-   different project, stop and report the mismatch.
-
-4. **Assess and fix the failure.**
-
-   - If the log contains a statement like
-     `Dependency build is required to be successful but failed: <dependency-build-reference>`,
-     get the dependency build detail. If the dependency build is cancelled, do
-     not investigate or fix it; report that the relevant dependency build was
-     cancelled. If its commit hash is the same as the current build,
-     investigate or fix the dependency build failure instead; repeat this
-     process for same-commit dependency build failures. If the dependency
-     build's commit hash differs from the current build, conclude that the
-     current build failure is caused by this dependency build.
-   - If the log contains a statement like
-     `[<report-name>]: found problems with severity <severity-level> or higher`,
-     fetch the referenced problems report:
-     ```bash
-     tod build get-code-problems <build-reference> <report-name> <severity-level>
-     ```
-     Problems may point to workspace files, 1-based line ranges, or
-     non-workspace artifacts used by the project.
-   - If the log contains `[<report-name>]: <count> not passed test cases`,
-     inspect the report and any relevant artifacts it references:
-     ```bash
-     tod build get-unit-test-report <build-reference> <report-name>
-     tod build get-unit-test-report <build-reference> <report-name> --artifact <artifact-path> > <output-file>
-     ```
-   - Inspect referenced workspace files as necessary. Inspect
-     `.onedev-buildspec.yml` when job configuration may be involved, and
-     run below command to get its schema if you need to modify it:
-     ```bash
-     tod build get-spec-schema
-     ```
-   - If useful, inspect changes since the previous successful build:
-     ```bash
-     tod build get-changes-since-success <build-reference>
-     ```
-
-   Implement any needed code changes in the working copy. Do not stage,
-   commit, push, or post comments in this workflow. If no code change is
-   appropriate, report the reason.
-
-5. **Leave the result in the working copy.** Run:
-   ```bash
-   git status --short
-   ```
-   Leave any fixes as uncommitted changes in the working copy on the current
-   branch.
+If no edit is appropriate, explain why. Stop on an unmet precondition or
+an unrecoverable error and report the failing command and error when applicable.
