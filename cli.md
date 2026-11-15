@@ -179,7 +179,7 @@ MARKDOWN
 | `tod issue checkout <ref>` | Check out the issue branch into the working directory, set up remote tracking, and update already retrieved submodules. Flag: `--for-write`. |
 | `tod issue current-reference` | Print the issue number inferred from the current branch (matched against `[<prefix>/]issue-<n>[-<suffix>]`). Fails if no issue number can be inferred. |
 | `tod issue get-query-description` | Print the OneDev issue query DSL description (syntax reference for `--query` of `issue list`). |
-| `tod issue get-valid-fields` | Print valid issue fields and their allowed values (use before passing `--field` to `create`/`edit`/`change-state`). |
+| `tod issue get-valid-fields` | Print valid issue fields and allowed values. Uses `--project` or the current project to mark fields required for `issue create` with `requiredOnCreate: true`. Outside a checkout, omit `--project` for all server fields. |
 | `tod issue get-valid-links` | Print valid issue link names (use as the `<link-name>` argument to `issue link` or `issue unlink`). |
 
 When `create`, `edit`, or `change-state` rejects a choice supplied with `--field`,

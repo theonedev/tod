@@ -80,7 +80,11 @@ var issueGetCommentsCmd = &cobra.Command{
 var issueCreateCmd = &cobra.Command{
 	Use:   "create <title>",
 	Short: "Create a new issue",
-	Args:  cobra.ExactArgs(1),
+	Long: `Create a new issue. Run 'tod issue get-valid-fields' from the
+target project's checkout to see which custom fields to supply with --field.
+When targeting another project, pass the same --project to both commands.
+Fields marked requiredOnCreate need a value.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		description, err := readMarkdownFlag(cmd, "description")
 		if err != nil {
@@ -319,17 +323,28 @@ query syntax reference for this server.`,
 
 var issueGetValidFieldsCmd = &cobra.Command{
 	Use:   "get-valid-fields",
-	Short: "Get valid issue fields and their allowed values",
-	Long: `Get valid issue fields and their allowed values for
-this OneDev server. Use this to discover which field names and values are
-accepted by --field when running 'tod issue create', 'tod issue edit', or
-'tod issue change-state'.
+	Short: "Get valid issue fields, allowed values, and creation requirements",
+	Long: `Get issue field names and values accepted by --field for
+'tod issue create', 'tod issue edit', and 'tod issue change-state'.
+
+Uses --project or the project inferred from the checkout. In project context,
+each editable field includes requiredOnCreate, which is true when issue
+creation always needs an explicit value. Outside a checkout, omit --project
+for the server-wide field list.
 
 The description is fetched from the OneDev server endpoint
 /~api/tod/get-valid-issue-fields.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		body, err := apiGetBytes("get-valid-issue-fields", nil)
+		project, _ := cmd.Flags().GetString("project")
+		if project == "" {
+			var err error
+			project, err = currentProjectFor(cmd)
+			if err != nil {
+				return err
+			}
+		}
+		body, err := apiGetBytes("get-valid-issue-fields", url.Values{"project": {project}})
 		if err != nil {
 			return err
 		}
@@ -469,7 +484,7 @@ func initIssueCommands() {
 	issueCreateCmd.Flags().String("description", "", "Issue description")
 	issueCreateCmd.Flags().String("description-file", "", "Read the Markdown description from a file (use - for stdin); cannot be combined with --description")
 	issueCreateCmd.Flags().String("project", "", "Project to create issue in (defaults to current project; required outside a checkout)")
-	issueCreateCmd.Flags().StringArray("field", nil, "Additional field in form key=value (repeatable; JSON values are parsed; run 'tod issue get-valid-fields' for valid field names and values)")
+	issueCreateCmd.Flags().StringArray("field", nil, "Custom field in form key=value (repeatable; JSON values are parsed; run 'tod issue get-valid-fields' for required fields and allowed values)")
 	issueCreateCmd.Flags().StringArray("iteration", nil, "Iteration name to assign (repeatable)")
 	issueCreateCmd.Flags().Float64("own-estimated-time", 0, "Estimated time in hours for this issue only (not including linked issues)")
 	issueCreateCmd.Flags().Bool("confidential", false, "whether the issue is confidential")
@@ -490,6 +505,7 @@ func initIssueCommands() {
 	issueLogWorkCmd.Flags().String("comment-file", "", "Read the Markdown comment from a file (use - for stdin); cannot be combined with --comment")
 	issueAddCommentCmd.Flags().String("file", "", "Read the Markdown comment from a file (use - for stdin) instead of <content>")
 	issueCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the issue branch")
+	issueGetValidFieldsCmd.Flags().String("project", "", "Project to inspect (defaults to current project, or all fields outside a checkout)")
 
 	issueCmd.AddCommand(
 		issueListCmd,

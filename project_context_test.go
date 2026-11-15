@@ -31,6 +31,8 @@ func TestAPICommandsWithoutCheckout(t *testing.T) {
 		{"list builds globally", buildListCmd, nil, nil, "GET", "query-builds", nil},
 		{"list project issues", issueListCmd, nil, map[string]string{"project": "acme/project"}, "GET", "query-issues", map[string]string{"project": "acme/project"}},
 		{"create issue", issueCreateCmd, []string{"Fix login"}, map[string]string{"project": "acme/project"}, "POST", "create-issue", map[string]string{"project": "acme/project"}},
+		{"get issue fields globally", issueGetValidFieldsCmd, nil, nil, "GET", "get-valid-issue-fields", nil},
+		{"get project issue fields", issueGetValidFieldsCmd, nil, map[string]string{"project": "acme/project"}, "GET", "get-valid-issue-fields", map[string]string{"project": "acme/project"}},
 		{"create issue branch", issueCreateBranchCmd, []string{"acme/project#42"}, nil, "POST", "ensure-issue-branch", map[string]string{"reference": "acme/project#42"}},
 		{"comment on issue", issueAddCommentCmd, []string{"ACME-42", "Investigating"}, nil, "POST", "add-issue-comment", map[string]string{"reference": "ACME-42"}},
 		{"approve PR", prApproveCmd, []string{"ACME-42"}, nil, "POST", "approve-pull-request", map[string]string{"reference": "ACME-42"}},
