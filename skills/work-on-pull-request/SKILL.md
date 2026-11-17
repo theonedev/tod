@@ -29,10 +29,10 @@ When the prompt supplies an event timestamp, check activity around and since it.
 | Situation | Work |
 | --- | --- |
 | Your review on an open PR is `PENDING` | Review the current head and draft your formal outcome. |
-| You submitted the open PR | Address outstanding review feedback. Use `statusDate`, summaries just before the status change, code threads, and later commits or replies to identify what still needs attention. |
+| You submitted the open PR | Address outstanding review feedback. Use `statusDate`, summaries just before the status change, code threads, and later commits or replies to identify what still needs attention. Plan resolve/unresolve actions for code comments as appropriate. |
 | PR discussion | Reply only when it concerns you and needs a response. |
 | PR maintenance | As submitter or assignee of an open PR, use supplied `RESOLVE_MERGE_CONFLICTS` and `FIX_FAILED_BUILDS` responsibilities to select work. In manual work without supplied responsibilities, check `hasMergeConflicts` and current build failures. Resolve conflicts first when both apply. |
-| `MERGE_IF_ACCEPTABLE` | As assignee, review a mergeable PR. Save a merge action if acceptable, or draft actionable feedback mentioning the submitter if changes are needed. |
+| `MERGE_IF_ACCEPTABLE` | As assignee, review a mergeable PR. Save a merge action if acceptable, or draft actionable feedback in a PR comment mentioning the submitter if changes are needed. |
 
 Base conflict work on a calculated merge preview. For a closed PR, infer only
 relevant discussion work.
@@ -48,9 +48,15 @@ test coverage.
 Save each line-specific finding as a code comment when the affected added
 or context line is visible on the right side of the patch. Put findings
 outside the patch in overall feedback with paths and line numbers where
-possible. In your own threads, resolve addressed findings, reply with new
-information, and unresolve resurfaced concerns. Leave other users' threads
-intact unless asked to modify them.
+possible.
+
+For existing code threads you started as a reviewer, first assess whether
+their resolution status should change. If so, save a resolve/unresolve action
+with an explanatory note. If the status should stay the same, save a standalone
+reply only when you have new information.
+
+As a reviewer, do not reply to or modify code threads started by other users
+unless asked to do so.
 
 Draft approval or changes requested for your pending review, with overall
 feedback in the review summary. OneDev posts the summary as a PR comment.
@@ -116,14 +122,18 @@ list in the session. Preserve exact Markdown and action parameters.
 - Approve or request changes with any review summary.
 - Merge, with the reviewed head for an automatic merge.
 
+Base code-comment resolution changes on the current code and discussion:
+save a resolve action for an addressed finding, or an unresolve action for a
+resolved concern that remains unaddressed or has resurfaced.
+
 When resolving or reopening a thread, put the explanation in the status change
 note. OneDev posts that note as a reply. Use a standalone reply when the thread
 status stays the same.
 
 Omit blank text-only actions and optional notes. Use OneDev references such
 as `PR #42`, `issue team/app#7`, and `build APP-9`. For automated feedback
-accompanying a push or formal review, omit mentions. In discussion, mention
-someone when you need a response.
+accompanying a push or formal review, omit mentions. In PR discussion comments,
+mention someone when you need a response.
 
 A request such as “work on PR 123” ends after reporting the prepared work.
 Commit, push, or apply saved OneDev actions only when the user or automated
