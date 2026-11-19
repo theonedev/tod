@@ -56,6 +56,7 @@ func init() {
 	rootCmd.AddCommand(
 		issueCmd,
 		prCmd,
+		newStackCommand(),
 		codeCommentCmd,
 		buildCmd,
 		configCmd,
