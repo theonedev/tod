@@ -47,11 +47,8 @@ func newStackCommand() *cobra.Command {
 	command(base, "add <branch> [branch...]", "Add branches to the base set", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
 		return s.addBases(args)
 	})
-	command(base, "remove <branch> [branch...]", "Remove branches from the base set", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
-		for _, name := range args {
-			delete(s.Bases, name)
-		}
-		return s.save()
+	command(base, "remove <branch> [branch...]", "Remove bases and forget their anchored stacks", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
+		return s.removeBases(args)
 	})
 	add := command(group, "add <branch>", "Start or extend a stack", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		parent, _ := cmd.Flags().GetString("parent")

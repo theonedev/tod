@@ -102,8 +102,10 @@ func TestStackRegistration(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.ok("base", "remove", "z-root")
-	f.fails("would join stacks", "add", "z-root", "--parent", "api")
+	f.fails("does not belong to a stack", "view", "z-child")
+	f.fails("tod stack base add z-root", "add", "z-child", "--parent", "z-root")
 	f.ok("base", "add", "z-root")
+	f.ok("add", "z-child", "--parent", "z-root")
 	f.fails("different relationship", "add", "core", "--parent", "api")
 	f.fails("cycle", "add", "main", "--parent", "api")
 	f.git("checkout", "--detach")
@@ -161,21 +163,97 @@ func TestStackBaseBoundaries(t *testing.T) {
 	f.assert(api.git("rev-parse", "HEAD"), "rev-parse", "web^")
 	f.assert(cli, "rev-parse", "cli")
 
-	f.ok("base", "remove", "api")
-	if got := f.ok("list"); got != "* main\n    core\n      api\n        cli [needs rebase]\n        web\n" {
+	branches := f.git("show-ref", "--heads")
+	api.ok("base", "remove", "api")
+	if got := f.ok("list"); got != "* main\n    core\n      api\n" {
 		t.Fatal(got)
 	}
+	f.assert(branches, "show-ref", "--heads")
+	f.fails("does not belong to a stack", "view", "web")
+	f.fails("does not belong to a stack", "rebase", "cli")
 	f.ok("rebase")
-	f.assert(api.git("rev-parse", "HEAD"), "rev-parse", "cli^")
+	f.assert(cli, "rev-parse", "cli")
 
 	f.ok("add", "sibling", "--parent", "main")
 	f.git("switch", "main")
 	f.fails("select one of core, sibling", "rebase")
 	f.ok("base", "remove", "main")
-	if got := f.ok("list"); got != "* main\n    core\n      api\n        cli\n        web\n    sibling\n" {
+	if got := f.ok("list"); got != "" {
 		t.Fatal(got)
 	}
-	f.ok("rebase")
+	f.fails("does not belong to a stack", "rebase")
+	f.fails("tod stack base add api", "add", "new", "--parent", "api")
+	f.assert("", "branch", "--list", "new")
+	f.assert("", "for-each-ref", "--format=%(refname)", "refs/tod/stack/objects/")
+}
+
+func TestStackRemoveBasesPreservesOtherBoundaries(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		remove []string
+		stacks string
+	}{
+		{"root", []string{"main"}, "  api\n    cli\n\n  web\n    page\n\n  api\n    web\n"},
+		{"intermediate", []string{"api"}, "* main\n    core\n      api\n\n  web\n    page\n\n* main\n    sibling\n"},
+		{"root first", []string{"main", "api"}, "  web\n    page\n"},
+		{"intermediate first", []string{"api", "main"}, "  web\n    page\n"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			f := newStackFixture(t)
+			f.start("core")
+			f.ok("add", "api")
+			f.ok("add", "web")
+			f.ok("add", "page")
+			f.ok("add", "cli", "--parent", "api")
+			f.ok("add", "sibling", "--parent", "main")
+			f.ok("base", "add", "api", "web")
+			f.git("switch", "main")
+			branches := f.git("show-ref", "--heads")
+			f.ok(append([]string{"base", "remove"}, test.remove...)...)
+			if got := f.ok("list"); got != test.stacks {
+				t.Fatal(got)
+			}
+			f.assert(branches, "show-ref", "--heads")
+			f.assert("main", "branch", "--show-current")
+			f.ok("rebase", "page")
+			f.ok(append([]string{"base", "remove"}, test.remove...)...)
+			f.ok("base", "remove", "missing")
+			if got := f.ok("list"); got != test.stacks {
+				t.Fatal(got)
+			}
+		})
+	}
+}
+
+func TestStackRequiresBaseForRecordedRelationships(t *testing.T) {
+	f := newStackFixture(t)
+	f.start("core")
+	f.ok("add", "api")
+	// Older versions kept the parent links when removing a base.
+	s, close, err := openStack(f.dir, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delete(s.Bases, "main")
+	err = s.save()
+	close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := f.ok("list"); got != "" {
+		t.Fatal(got)
+	}
+	for _, parent := range []string{"main", "core", "api"} {
+		f.fails("configured base", "view", parent)
+		f.fails("configured base", "rebase", parent)
+		f.fails("tod stack base add "+parent, "add", "new", "--parent", parent)
+	}
+	f.fails("tod stack base add core", "add", "api")
+	f.assert("", "branch", "--list", "new")
+	f.ok("base", "add", "main")
+	if got := f.ok("list"); got != "  main\n    core\n*     api\n" {
+		t.Fatal(got)
+	}
 }
 
 func TestStackDetachBaseLayer(t *testing.T) {
@@ -295,11 +373,10 @@ func TestStackScopesAndStatus(t *testing.T) {
 func TestStackDetectsLandedLayer(t *testing.T) {
 	f := newStackFixture(t)
 	f.start("core")
-	f.ok("base", "remove", "main")
 	core := f.commit("core", "one")
 	f.ok("add", "api")
 	f.commit("api", "one")
-	f.ok("add", "empty", "--parent", "main")
+	f.ok("add", "empty", "--parent", "core")
 	f.git("checkout", "main")
 	f.git("merge", "--no-ff", "-m", "land core", "core")
 	main := f.git("rev-parse", "main")
@@ -312,10 +389,13 @@ func TestStackDetectsLandedLayer(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.ok("remove", "core")
-	if got := f.ok("view", "main"); got != "* main\n    api\n    empty\n" {
+	if got := f.ok("view", "api"); got != "* main\n    api\n" {
 		t.Fatal(got)
 	}
-	f.ok("rebase", "main")
+	if got := f.ok("view", "empty"); got != "* main\n    empty\n" {
+		t.Fatal(got)
+	}
+	f.ok("rebase", "api")
 }
 
 func TestStackDeletedSquashMergeAndRepair(t *testing.T) {
@@ -461,7 +541,6 @@ func TestStackNativeReplayLinearizesSideCommits(t *testing.T) {
 func TestStackRepairAmbiguousLandedBoundary(t *testing.T) {
 	f := newStackFixture(t)
 	f.start("a")
-	f.ok("base", "remove", "main")
 	a := f.commit("a", "work")
 	f.ok("add", "core", "--parent", "main")
 	old := f.commit("core", "original")
@@ -475,12 +554,12 @@ func TestStackRepairAmbiguousLandedBoundary(t *testing.T) {
 	f.git("switch", "main")
 	f.git("merge", "--squash", "core")
 	f.git("commit", "-m", "land replacement")
-	view := f.ok("view")
+	view := f.ok("view", "core")
 	err := f.fails(`uncertain replay boundary for "api" onto "main"`, "remove", "core")
 	if !strings.Contains(err, "retry tod stack remove core") {
 		t.Fatal(err)
 	}
-	if got := f.ok("view"); got != view {
+	if got := f.ok("view", "core"); got != view {
 		t.Fatal(got)
 	}
 	f.assert(a, "rev-parse", "a")
@@ -489,7 +568,7 @@ func TestStackRepairAmbiguousLandedBoundary(t *testing.T) {
 	f.ok("rebase")
 	f.assert(f.git("rev-parse", "main"), "rev-parse", "api^")
 	f.assert(f.git("rev-parse", "api"), "rev-parse", "client^")
-	if view := f.ok("view"); view != "  main\n    a\n*   api\n      client\n" {
+	if view := f.ok("view"); view != "  main\n*   api\n      client\n" {
 		t.Fatal(view)
 	}
 }

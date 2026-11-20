@@ -224,7 +224,7 @@ Manage local branch stacks without a OneDev login. Each command accepts
 | --- | --- |
 | `base list` | List configured bases. |
 | `base add <branch> [branch...]` | Mark local branches as boundaries and split the stacks at those branches. |
-| `base remove <branch> [branch...]` | Remove boundaries and join the stacks across those branches. |
+| `base remove <branch> [branch...]` | Remove bases and forget the stacks anchored there, keeping the local branches. |
 | `add <branch> [--parent <branch>]` | Start a stack under a configured base, extend a stack, or repair a recorded fork after a manual rebase. New branches start at the parent tip. |
 | `list` | Show every stack as a separate tree with rebase status. |
 | `view [branch]` | Show the selected stack and its rebase status. `show` is an alias for `view`. |
@@ -243,6 +243,11 @@ After squash-merging `core` into `main`, run `tod stack remove core` and
 `tod stack rebase api` to replay `api` onto `main`.
 Native Git replay linearizes merged side branches, so review changes that
 were made while resolving a merge.
+
+Every stack must reach a configured base. With `main → core → api` and
+`api → web` registered, running `tod stack base remove api` forgets the
+`api → web` relationship, leaving `main → core → api` as a stack.
+Removal stops at other configured bases, which continue to anchor their own stacks.
 
 ## `tod code-comment`
 

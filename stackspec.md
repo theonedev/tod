@@ -4,9 +4,11 @@ All commands operate solely on Git refs, objects, worktrees and stack metadata a
 
 ## Base set and stack boundaries
 
-The base set contains the local branches designated as stack boundaries. A stack has an anchor and at least one layer. Each direct child of a configured base starts its own stack anchored at that base. Include the child and its descendants as layers, stopping each path after including the next configured base. A base can therefore be a terminal layer in an upstream stack and an anchor for downstream stacks. A parentless, unconfigured branch with children anchors one stack that includes all its children and follows the same boundary rule.
+The base set contains the local branches designated as stack boundaries. A stack has a configured base as its anchor and at least one layer. Each direct child of a configured base starts its own stack anchored at that base. Include the child and its descendants as layers, stopping each path after including the next configured base. A base can therefore be a terminal layer in an upstream stack and an anchor for downstream stacks. Every stack's parent chain must reach a configured base.
 
-With only `main` in the base set, `main → core → api → web` is one stack. Running `tod stack base add api` splits it into `main → core → api` and `api → web`. If `api` also had a child `cli`, `api → cli` would be a third stack. Running `tod stack base remove api` joins the stacks across `api` using the recorded parent links. Removing a parentless base with children joins its stacks into one stack rooted at that branch.
+With only `main` in the base set, `main → core → api → web` is one stack. Running `tod stack base add api` splits it into `main → core → api` and `api → web`. If `api` also had a child `cli`, `api → cli` would be a third stack. Running `tod stack base remove api` unstacks `api → web` and `api → cli` by forgetting their layer relationships. The upstream stack is then `main → core → api`.
+
+Removing a base unstacks every stack anchored there, stopping after detaching the next configured base on each path. A remaining base still anchors its own downstream stacks. Removing several bases in one command applies this rule using the original boundaries, regardless of argument order. Base removal edits stack metadata and keeps local branches, commits and worktree checkouts intact.
 
 Adding a base requires a local branch with a commit. For example, `tod stack base add main release/2.x` configures two bases in one command.
 
@@ -18,9 +20,9 @@ All commands below begin with `tod stack` and accept `--working-dir <directory>`
 | --- | --- |
 | `base list` | List the configured bases in branch-name order. |
 | `base add <branch> [branch...]` | Add one or more local branches to the base set and split stacks at the new boundaries. |
-| `base remove <branch> [branch...]` | Remove one or more branches from the base set and join stacks across the removed boundaries. |
+| `base remove <branch> [branch...]` | Remove one or more bases and unstack the stacks anchored there. |
 | `add <branch> [--parent <branch>]` | Start a stack under a configured base or extend a stack under one of its other branches. Register the child and check it out if available here. The parent defaults to the child’s recorded parent, or the current branch for a new relationship. |
-| `list` | Show every stack in the `view` format, with a blank line between trees. Sort by the first layer for a configured anchor and by the anchor for an unconfigured anchor. |
+| `list` | Show every stack in the `view` format, with a blank line between trees. Sort by the first layer. |
 | `view [branch]` (alias `show`) | Show the selected stack and its anchor. Sort siblings by name and mark the current branch with `*`. |
 | `rebase [--upstack] [--downstack] [branch]` (alias `restack`) | Update the selected stack by default. Use `--upstack` for the selected branch and its descendants in that stack or `--downstack` for the path from the anchor to the selected branch. |
 | `rebase --continue` | Resume the interrupted stack rebase with its original selection. |
@@ -39,6 +41,8 @@ When the named or current branch has no recorded parent, a single stack anchored
 Configure a base with `tod stack base add main`, then start a stack with `tod stack add core --parent main`. Extend it with `tod stack add api --parent core`. When the intended parent is the current branch, omit `--parent` for a new relationship.
 
 When creating a relationship, `add` requires a local parent with a commit that is a configured base or already belongs to a stack. If the parent is outside both, tod asks the user to register it with `base add` to start a stack there. `add` uses an existing child’s tip or creates a new branch at its parent’s tip. A missing, already registered child must be restored before registration. Repeating a valid link preserves its parent and fork point. Assigning a different recorded parent, joining independent stacks or creating a cycle fails.
+
+Older recorded relationships whose parent chain ends without a configured base are excluded from stack selection and listing. Registration and rebasing require a configured base for those relationships as well. Marking their root with `base add` makes them a stack again.
 
 tod records the **fork point**, the last commit before the child’s own work. For a new branch this is its parent’s tip. For an existing branch, tod uses the parent’s tip when it is on the child’s first-parent path. Otherwise, it uses branch history, including the parent’s reflog when available, if that history identifies the boundary unambiguously.
 

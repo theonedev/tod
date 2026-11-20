@@ -177,17 +177,38 @@ func (s *stackRepo) addBases(names []string) error {
 	return s.save()
 }
 
+func (s *stackRepo) removeBases(names []string) error {
+	layers := make(map[string]bool)
+	// Select all affected stacks before removing any boundaries so nested
+	// bases can be removed together in either order.
+	for _, name := range names {
+		if !s.Bases[name] {
+			continue
+		}
+		for _, child := range s.Layers.children(name) {
+			_, stack, err := s.stack(child)
+			if err != nil {
+				return err
+			}
+			for _, layer := range stack[1:] {
+				layers[layer] = true
+			}
+		}
+	}
+	for layer := range layers {
+		delete(s.Layers, layer)
+	}
+	for _, name := range names {
+		delete(s.Bases, name)
+	}
+	return s.checkpoint()
+}
+
 func (s *stackRepo) stackSelectors() []string {
 	selectors := make(map[string]bool)
 	for name, layer := range s.Layers {
-		parent := layer.Parent
-		if parent == "" {
-			continue
-		}
-		if s.Bases[parent] {
+		if s.Bases[layer.Parent] {
 			selectors[name] = true
-		} else if s.Layers[parent].Parent == "" {
-			selectors[parent] = true
 		}
 	}
 	return sortedStackNames(selectors)
@@ -203,14 +224,15 @@ func (s *stackRepo) stack(member string) (stackTree, []string, error) {
 			break
 		}
 	}
+	if !s.Bases[anchor] {
+		return nil, nil, fmt.Errorf("branch %q does not belong to a stack with a configured base", member)
+	}
 
 	children := s.Layers.children(anchor)
-	if s.Bases[anchor] {
-		if first != "" {
-			children = []string{first}
-		} else if len(children) > 1 {
-			return nil, nil, fmt.Errorf("branch %q anchors multiple stacks; select one of %s", anchor, strings.Join(children, ", "))
-		}
+	if first != "" {
+		children = []string{first}
+	} else if len(children) > 1 {
+		return nil, nil, fmt.Errorf("branch %q anchors multiple stacks; select one of %s", anchor, strings.Join(children, ", "))
 	}
 	if len(children) == 0 {
 		return nil, nil, fmt.Errorf("branch %q does not belong to a stack", member)
@@ -277,15 +299,17 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 	if registered && layer.Parent != parent {
 		return fmt.Errorf("branch %q already belongs to a stack with a different relationship", child)
 	}
+	hasBase := false
 	for name := parent; name != ""; name = s.Layers[name].Parent {
 		if name == child {
 			return fmt.Errorf("cycle involving %q", child)
 		}
+		hasBase = hasBase || s.Bases[name]
 	}
 	if !registered && !s.Bases[child] && len(s.Layers.children(child)) > 0 {
 		return fmt.Errorf("branch %q already anchors a stack; adding a parent would join stacks", child)
 	}
-	if !registered && !s.Bases[parent] && s.Layers[parent].Parent == "" && len(s.Layers.children(parent)) == 0 {
+	if !hasBase {
 		return fmt.Errorf("branch %q does not belong to a stack; run tod stack base add %s to start a stack there", parent, stackArgument(parent))
 	}
 
