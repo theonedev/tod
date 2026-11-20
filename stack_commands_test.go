@@ -72,24 +72,40 @@ func (f stackFixture) linked(name string) stackFixture {
 	return stackFixture{f.t, path}
 }
 
+func (f stackFixture) start(branch string) {
+	f.t.Helper()
+	f.ok("base", "add", "main")
+	f.ok("add", branch, "--parent", "main")
+}
+
 func TestStackRegistration(t *testing.T) {
 	f := newStackFixture(t)
 	f.fails(`unknown command "sync" for "tod stack"`, "sync")
-	f.fails("--base", "init", "api")
-	f.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-	f.git("branch", "z-root")
-	f.ok("init", "core", "api")
-	f.assert("api", "branch", "--show-current")
-	f.ok("init", "core", "api", "--base", "main")
-	f.ok("add", "cli", "--parent", "core")
-	f.ok("init", "z-child", "--base", "z-root")
-	if got := f.ok("list"); got != "main\nz-root\n" {
+	f.fails(`unknown command "init" for "tod stack"`, "init", "api")
+	f.fails("tod stack base add main", "add", "api")
+	f.fails("missing", "base", "add", "main", "missing")
+	if got := f.ok("base", "list"); got != "" {
 		t.Fatal(got)
 	}
-	f.fails("different relationship", "add", "z-root", "--parent", "api")
+	f.git("branch", "z-root")
+	f.ok("base", "add", "z-root", "main")
+	if got := f.ok("base", "list"); got != "main\nz-root\n" {
+		t.Fatal(got)
+	}
+	f.ok("add", "core")
+	f.ok("add", "api")
+	f.assert("api", "branch", "--show-current")
+	f.ok("add", "api")
+	f.ok("add", "cli", "--parent", "core")
+	f.ok("add", "z-child", "--parent", "z-root")
+	if got := f.ok("list"); got != "  main\n    core\n      api\n      cli\n\n  z-root\n*   z-child\n" {
+		t.Fatal(got)
+	}
+	f.ok("base", "remove", "z-root")
+	f.fails("would join stacks", "add", "z-root", "--parent", "api")
+	f.ok("base", "add", "z-root")
 	f.fails("different relationship", "add", "core", "--parent", "api")
-	f.fails("cycle", "init", "x", "x", "--base", "main")
-	f.assert("", "branch", "--list", "x")
+	f.fails("cycle", "add", "main", "--parent", "api")
 	f.git("checkout", "--detach")
 	f.ok("list")
 	f.fails("detached HEAD", "view")
@@ -97,7 +113,7 @@ func TestStackRegistration(t *testing.T) {
 		t.Fatal(got)
 	}
 	f.ok("unstack", "api")
-	if got := f.ok("list"); got != "z-root\n" {
+	if got := f.ok("list"); got != "  z-root\n    z-child\n" {
 		t.Fatal(got)
 	}
 	f.assert("refs/heads/api", "rev-parse", "--symbolic-full-name", "api")
@@ -109,8 +125,92 @@ func TestStackRegistration(t *testing.T) {
 	f.assert("refs/heads/z-child", "rev-parse", "--symbolic-full-name", "z-child")
 }
 
+func TestStackBaseBoundaries(t *testing.T) {
+	f := newStackFixture(t)
+	f.start("core")
+	f.commit("core", "core work")
+	f.ok("add", "api")
+	f.commit("api", "api work")
+	f.ok("add", "web")
+	web := f.commit("web", "web work")
+	f.ok("add", "cli", "--parent", "api")
+	cli := f.commit("cli", "cli work")
+	api := f.linked("api")
+	api.ok("base", "add", "api")
+	if got := f.ok("base", "list"); got != "api\nmain\n" {
+		t.Fatal(got)
+	}
+	if got := f.ok("list"); got != "  api\n*   cli\n\n  main\n    core\n      api\n\n  api\n    web\n" {
+		t.Fatal(got)
+	}
+	if got := api.ok("view"); got != "  main\n    core\n*     api\n" {
+		t.Fatal(got)
+	}
+	if got := api.ok("view", "web"); got != "* api\n    web\n" {
+		t.Fatal(got)
+	}
+
+	f.git("switch", "main")
+	main := f.commit("base", "new base")
+	f.ok("rebase")
+	f.assert(main, "rev-parse", "core^")
+	api.assert(f.git("rev-parse", "core"), "rev-parse", "HEAD^")
+	f.assert(web, "rev-parse", "web")
+	f.assert(cli, "rev-parse", "cli")
+	f.ok("rebase", "web", "--downstack")
+	f.assert(api.git("rev-parse", "HEAD"), "rev-parse", "web^")
+	f.assert(cli, "rev-parse", "cli")
+
+	f.ok("base", "remove", "api")
+	if got := f.ok("list"); got != "* main\n    core\n      api\n        cli [needs rebase]\n        web\n" {
+		t.Fatal(got)
+	}
+	f.ok("rebase")
+	f.assert(api.git("rev-parse", "HEAD"), "rev-parse", "cli^")
+
+	f.ok("add", "sibling", "--parent", "main")
+	f.git("switch", "main")
+	f.fails("select one of core, sibling", "rebase")
+	f.ok("base", "remove", "main")
+	if got := f.ok("list"); got != "* main\n    core\n      api\n        cli\n        web\n    sibling\n" {
+		t.Fatal(got)
+	}
+	f.ok("rebase")
+}
+
+func TestStackDetachBaseLayer(t *testing.T) {
+	for _, command := range []string{"remove", "unstack"} {
+		t.Run(command, func(t *testing.T) {
+			f := newStackFixture(t)
+			f.start("api")
+			api := f.commit("api", "api work")
+			f.ok("add", "web")
+			web := f.commit("web", "web work")
+			f.ok("base", "add", "api")
+			f.git("switch", "main")
+			f.git("merge", "--no-ff", "-m", "land api", "api")
+			f.ok("rebase")
+			if got := f.ok("view"); !strings.Contains(got, "api [merged]") {
+				t.Fatal(got)
+			}
+			f.ok("rebase", "web")
+			f.assert(web, "rev-parse", "web")
+			f.ok(command, "api")
+			if got := f.ok("list"); got != "  api\n    web\n" {
+				t.Fatal(got)
+			}
+			if got := f.ok("base", "list"); got != "api\nmain\n" {
+				t.Fatal(got)
+			}
+			f.ok("rebase", "api")
+			f.assert(api, "rev-parse", "web^")
+		})
+	}
+}
+
 func TestStackRegistrationPreservesWorktrees(t *testing.T) {
 	f := newStackFixture(t)
+	f.ok("base", "add", "main")
 	f.git("branch", "child")
 	other := f.linked("child")
 	writeTestFile(t, filepath.Join(other.dir, "base"), "other edit")
@@ -138,8 +238,9 @@ func TestStackRegistrationChecksCheckoutBeforeCreatingRefs(t *testing.T) {
 	f.git("add", "-f", "collision.ignored")
 	f.git("commit", "-m", "track ignored file")
 	f.git("checkout", "main")
+	f.ok("base", "add", "target")
 	writeTestFile(t, filepath.Join(f.dir, "collision.ignored"), "mine")
-	f.fails("collision.ignored", "init", "new", "--base", "target")
+	f.fails("collision.ignored", "add", "new", "--parent", "target")
 	f.assert("", "branch", "--list", "new")
 	got, _ := os.ReadFile(filepath.Join(f.dir, "collision.ignored"))
 	if string(got) != "mine" {
@@ -149,7 +250,7 @@ func TestStackRegistrationChecksCheckoutBeforeCreatingRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeTestFile(t, filepath.Join(f.dir, "base"), "local edits")
-	f.fails("base", "init", "new", "--base", "target")
+	f.fails("base", "add", "new", "--parent", "target")
 	f.assert("", "branch", "--list", "new")
 	if got := f.ok("list"); got != "" {
 		t.Fatal(got)
@@ -158,7 +259,7 @@ func TestStackRegistrationChecksCheckoutBeforeCreatingRefs(t *testing.T) {
 
 func TestStackScopesAndStatus(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "core", "--base", "main")
+	f.start("core")
 	f.commit("core", "one")
 	f.ok("add", "api")
 	f.commit("api", "one")
@@ -193,7 +294,8 @@ func TestStackScopesAndStatus(t *testing.T) {
 
 func TestStackDetectsLandedLayer(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "core", "--base", "main")
+	f.start("core")
+	f.ok("base", "remove", "main")
 	core := f.commit("core", "one")
 	f.ok("add", "api")
 	f.commit("api", "one")
@@ -218,7 +320,7 @@ func TestStackDetectsLandedLayer(t *testing.T) {
 
 func TestStackDeletedSquashMergeAndRepair(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "core", "--base", "main")
+	f.start("core")
 	f.commit("core", "one")
 	f.ok("add", "api")
 	f.commit("api", "one")
@@ -231,7 +333,8 @@ func TestStackDeletedSquashMergeAndRepair(t *testing.T) {
 	f.git("branch", "-D", "core")
 	f.fails("missing", "rebase")
 	f.ok("remove", "core")
-	f.ok("rebase")
+	f.ok("rebase", "api")
+	f.ok("rebase", "cli")
 	f.assert(main, "rev-parse", "api^")
 	f.assert(main, "rev-parse", "cli^")
 	f.git("checkout", "api")
@@ -241,7 +344,7 @@ func TestStackDeletedSquashMergeAndRepair(t *testing.T) {
 	f.git("rebase", "main")
 	f.ok("add", "api")
 	f.ok("rebase")
-	if got := f.ok("view"); got != "  main\n*   api\n    cli\n" {
+	if got := f.ok("view"); got != "  main\n*   api\n" {
 		t.Fatal(got)
 	}
 }
@@ -249,7 +352,7 @@ func TestStackDeletedSquashMergeAndRepair(t *testing.T) {
 func stackConflict(t *testing.T) (stackFixture, stackFixture, string, string) {
 	t.Helper()
 	f := newStackFixture(t)
-	f.ok("init", "a", "--base", "main")
+	f.start("a")
 	oldA := f.commit("clean", "a")
 	f.ok("add", "b")
 	oldB := f.commit("base", "conflict child\n")
@@ -273,8 +376,11 @@ func TestStackRebaseRecovery(t *testing.T) {
 				t.Fatal("previous step did not run")
 			}
 			f.ok("list")
+			b.ok("base", "list")
 			b.ok("view", "b")
 			f.fails("in progress", "unstack", "a")
+			f.fails("in progress", "base", "add", "a")
+			b.fails("in progress", "base", "remove", "main")
 			if mode == "continue" {
 				writeTestFile(t, filepath.Join(b.dir, "base"), "resolved\n")
 				b.git("add", "base")
@@ -316,7 +422,8 @@ func TestStackRegistrationInfersOldParentFromReflog(t *testing.T) {
 	f.git("switch", "parent")
 	f.git("reset", "--hard", "main")
 	newTip := f.commit("parent", "rewritten")
-	f.ok("init", "parent", "child", "--base", "main")
+	f.start("parent")
+	f.ok("add", "child")
 	s, close, err := openStack(f.dir, false)
 	if err != nil {
 		t.Fatal(err)
@@ -333,7 +440,7 @@ func TestStackRegistrationInfersOldParentFromReflog(t *testing.T) {
 
 func TestStackNativeReplayLinearizesSideCommits(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "child", "--base", "main")
+	f.start("child")
 	f.commit("child", "one")
 	f.git("switch", "-c", "side")
 	side := f.commit("side", "side")
@@ -353,7 +460,8 @@ func TestStackNativeReplayLinearizesSideCommits(t *testing.T) {
 
 func TestStackRepairAmbiguousLandedBoundary(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "a", "--base", "main")
+	f.start("a")
+	f.ok("base", "remove", "main")
 	a := f.commit("a", "work")
 	f.ok("add", "core", "--parent", "main")
 	old := f.commit("core", "original")
@@ -388,7 +496,8 @@ func TestStackRepairAmbiguousLandedBoundary(t *testing.T) {
 
 func TestStackLandedIntermediateFork(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "core", "api", "--base", "main")
+	f.start("core")
+	f.ok("add", "api")
 	f.git("switch", "core")
 	f.commit("core", "intermediate")
 	f.git("switch", "api")
@@ -414,7 +523,7 @@ func TestStackLandedIntermediateFork(t *testing.T) {
 
 func TestStackRemoveWithMergedDescendant(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "core", "--base", "main")
+	f.start("core")
 	f.commit("core", "core work")
 	f.ok("add", "api")
 	f.commit("api", "api work")
@@ -439,7 +548,7 @@ func TestStackRemoveWithMergedDescendant(t *testing.T) {
 
 func TestStackMissingAndDirtyWorktreePreflight(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "a", "--base", "main")
+	f.start("a")
 	old := f.commit("a", "work")
 	f.ok("add", "b")
 	f.commit("b", "work")
@@ -469,7 +578,7 @@ func TestStackMissingAndDirtyWorktreePreflight(t *testing.T) {
 
 func TestStackBlockedIntermediateReplayFile(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "child", "--base", "main")
+	f.start("child")
 	writeTestFile(t, filepath.Join(f.dir, "saved.ignored"), "tracked temporarily")
 	f.git("add", "-f", "saved.ignored")
 	f.git("commit", "-m", "add transient path")
@@ -525,14 +634,14 @@ func TestStackInterruptedProgress(t *testing.T) {
 
 func TestStackLockAcrossWorktrees(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "child", "--base", "main")
+	f.start("child")
 	b := f.linked("main")
 	_, unlock, err := openStack(f.dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.fails("could not lock", "add", "other")
-	if out := b.ok("list"); out != "main\n" {
+	if out := b.ok("list"); out != "* main\n    child\n" {
 		t.Fatal(out)
 	}
 	unlock()
@@ -541,7 +650,7 @@ func TestStackLockAcrossWorktrees(t *testing.T) {
 
 func TestStackActiveGitOperation(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "a", "--base", "main")
+	f.start("a")
 	old := f.commit("base", "child")
 	f.git("switch", "main")
 	f.commit("base", "main")
@@ -551,7 +660,6 @@ func TestStackActiveGitOperation(t *testing.T) {
 		t.Fatal("expected a conflict")
 	}
 	b.fails("finish or abort", "add", "new", "--parent", "main")
-	b.fails("finish or abort", "init", "new", "--base", "main")
 	f.fails("rebase-merge", "rebase")
 	f.assert(old, "rev-parse", "a")
 	b.git("rebase", "--abort")
@@ -559,7 +667,7 @@ func TestStackActiveGitOperation(t *testing.T) {
 
 func TestStackRecoveryFromInitiatingWorktreeConflict(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "child", "--base", "main")
+	f.start("child")
 	old := f.commit("base", "child")
 	f.git("switch", "main")
 	f.commit("base", "main")
@@ -601,8 +709,9 @@ func TestStackRegistrationRejectsSideParent(t *testing.T) {
 	f.git("switch", "-c", "child", "main")
 	f.commit("child", "work")
 	f.git("merge", "--no-ff", "-m", "merge parent", "parent")
-	err := f.fails("uncertain replay boundary", "init", "child", "--base", "parent")
-	for _, part := range []string{"parent", "child", "keeping only", "--base parent"} {
+	f.ok("base", "add", "parent")
+	err := f.fails("uncertain replay boundary", "add", "child", "--parent", "parent")
+	for _, part := range []string{"parent", "child", "keeping only", "--parent parent"} {
 		if !strings.Contains(err, part) {
 			t.Fatal(err)
 		}
@@ -620,7 +729,8 @@ func TestStackRegistrationPreservesMatchingStagedChange(t *testing.T) {
 	writeTestFile(t, filepath.Join(f.dir, "base"), "updated")
 	f.git("add", "base")
 	before := f.git("diff", "--cached")
-	f.fails("staged path", "init", "new", "--base", "base2")
+	f.ok("base", "add", "base2")
+	f.fails("staged path", "add", "new", "--parent", "base2")
 	f.assert(before, "diff", "--cached")
 	f.assert("", "branch", "--list", "new")
 }
@@ -640,7 +750,7 @@ func TestStackAbortPreservesSubsequentTrackedEdit(t *testing.T) {
 
 func TestStackEmptyChildOnRewrittenParent(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "parent", "--base", "main")
+	f.start("parent")
 	f.commit("parent", "before rewrite")
 	f.ok("add", "empty")
 	f.git("switch", "parent")
@@ -694,7 +804,7 @@ func TestStackRecoveryAfterNativeGitCompletion(t *testing.T) {
 // gh stack excludes the later parent fork recovered from its reflog.
 func TestStackRebaseAfterParentAdvancesAndAmends(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("init", "parent", "--base", "main")
+	f.start("parent")
 	f.commit("parent", "first\n")
 	f.ok("add", "child")
 	f.commit("child", "own work\n")
@@ -753,7 +863,7 @@ func TestStackMergedParentPreservesUnlandedInheritedWork(t *testing.T) {
 	for _, squash := range []bool{false, true} {
 		t.Run(fmt.Sprintf("squash=%t", squash), func(t *testing.T) {
 			f := newStackFixture(t)
-			f.ok("init", "core", "--base", "main")
+			f.start("core")
 			landed := f.commit("core", "landed work")
 			f.commit("extra", "unlanded parent work")
 			f.ok("add", "child")

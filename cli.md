@@ -217,25 +217,30 @@ the valid choices.
 
 ## `tod stack`
 
-Manage a tree of local branches without a OneDev login. Each command accepts
+Manage local branch stacks without a OneDev login. Each command accepts
 `--working-dir <directory>`. An optional branch defaults to the current checkout.
 
 | Command | Behavior |
 | --- | --- |
-| `init <branch> [branch...] [--base <branch>]` | Register a chain and switch to its tip when available. The default base is the local branch named by `origin/HEAD`. |
-| `add <branch> [--parent <branch>]` | Add a child or repair its recorded fork after a manual rebase. New branches start at the parent tip. |
-| `list`, `view [branch]` | List roots or show a member’s tree and rebase status. `show` is an alias for `view`. |
-| `rebase [branch]` | Restack the whole tree. `--upstack` selects the branch and its descendants. `--downstack` selects the branch and its ancestors. Both flags together select only the branch. Alias `restack`. |
+| `base list` | List configured bases. |
+| `base add <branch> [branch...]` | Mark local branches as boundaries and split the stacks at those branches. |
+| `base remove <branch> [branch...]` | Remove boundaries and join the stacks across those branches. |
+| `add <branch> [--parent <branch>]` | Start a stack under a configured base, extend a stack, or repair a recorded fork after a manual rebase. New branches start at the parent tip. |
+| `list` | Show every stack as a separate tree with rebase status. |
+| `view [branch]` | Show the selected stack and its rebase status. `show` is an alias for `view`. |
+| `rebase [branch]` | Restack the selected stack. `--upstack` selects the branch and its descendants within the stack. `--downstack` selects the branch and its ancestors within the stack. Both flags together select only the branch. Alias `restack`. |
 | `rebase --continue`, `rebase --abort` | Resume after staging conflict resolutions in the reported worktree, or restore the original branch tips and checkout. Either command works from any linked worktree. |
 | `remove <branch>` | Remove a landed layer from the stack and reconnect its children. Keep the local Git branch. |
-| `unstack [branch]` | Forget a member’s entire tree and keep its local branches. |
+| `unstack [branch]` | Forget the selected stack and keep its local branches. |
 
-For example, `tod stack init core api --base main` registers the chain
-`main → core → api`. Add a sibling with `tod stack add cli --parent core`.
-After updating `main` locally, run `tod stack rebase` from any member to
-update the stack. Each checked-out branch is updated in its own worktree.
+Run `tod stack base add main`, `tod stack add core --parent main`, and
+`tod stack add api --parent core` to register `main → core → api`. Running
+`tod stack base add api` makes `api` a boundary. A later
+`tod stack add web --parent api` starts the independent stack `api → web`.
+Use `tod stack rebase core` for the upstream stack and `tod stack rebase web`
+for the downstream stack. Each checked-out branch is updated in its own worktree.
 After squash-merging `core` into `main`, run `tod stack remove core` and
-`tod stack rebase main` to replay `api` and `cli` onto `main`.
+`tod stack rebase api` to replay `api` onto `main`.
 Native Git replay linearizes merged side branches, so review changes that
 were made while resolving a merge.
 

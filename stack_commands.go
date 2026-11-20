@@ -15,7 +15,7 @@ func newStackCommand() *cobra.Command {
 		RunE:              func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
 	group.PersistentFlags().String("working-dir", ".", "Git working directory")
-	command := func(use, short string, args cobra.PositionalArgs, run func(*stackRepo, *cobra.Command, []string) error) *cobra.Command {
+	command := func(parent *cobra.Command, use, short string, args cobra.PositionalArgs, run func(*stackRepo, *cobra.Command, []string) error) *cobra.Command {
 		cmd := &cobra.Command{Use: use, Short: short, Args: args, RunE: func(cmd *cobra.Command, args []string) error {
 			write := cmd.Name() != "list" && cmd.Name() != "view"
 			s, close, err := openStack(workingDirOf(cmd), write)
@@ -28,38 +28,48 @@ func newStackCommand() *cobra.Command {
 			}
 			return run(s, cmd, args)
 		}}
-		group.AddCommand(cmd)
+		parent.AddCommand(cmd)
 		return cmd
 	}
-	init := command("init <branch> [branch...]", "Register a chain of branches", cobra.MinimumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
-		base, _ := cmd.Flags().GetString("base")
-		return s.register(true, args, base, cmd.OutOrStdout())
-	})
-	init.Flags().String("base", "", "Base branch (defaults to the local origin/HEAD)")
-	add := command("add <branch>", "Register a child of a stack branch", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
-		parent, _ := cmd.Flags().GetString("parent")
-		return s.register(false, args, parent, cmd.OutOrStdout())
-	})
-	add.Flags().String("parent", "", "Parent branch (defaults to the recorded parent or current branch)")
-	command("list", "List local stack roots", cobra.NoArgs, func(s *stackRepo, cmd *cobra.Command, args []string) error {
-		for _, root := range s.Layers.children("") {
-			fmt.Fprintln(cmd.OutOrStdout(), root)
+	base := &cobra.Command{
+		Use:   "base",
+		Short: "Manage stack boundaries",
+		Args:  cobra.NoArgs,
+		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
+	}
+	group.AddCommand(base)
+	command(base, "list", "List configured bases", cobra.NoArgs, func(s *stackRepo, cmd *cobra.Command, _ []string) error {
+		for _, name := range sortedStackNames(s.Bases) {
+			fmt.Fprintln(cmd.OutOrStdout(), name)
 		}
 		return nil
 	})
-	view := command("view [branch]", "Show the tree containing a branch", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
+	command(base, "add <branch> [branch...]", "Add branches to the base set", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
+		return s.addBases(args)
+	})
+	command(base, "remove <branch> [branch...]", "Remove branches from the base set", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
+		for _, name := range args {
+			delete(s.Bases, name)
+		}
+		return s.save()
+	})
+	add := command(group, "add <branch>", "Start or extend a stack", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
+		parent, _ := cmd.Flags().GetString("parent")
+		return s.register(args[0], parent, cmd.OutOrStdout())
+	})
+	add.Flags().String("parent", "", "Parent branch (defaults to the recorded parent or current branch)")
+	command(group, "list", "Show all local stacks as trees", cobra.NoArgs, func(s *stackRepo, cmd *cobra.Command, _ []string) error {
+		return s.view(s.stackSelectors(), cmd.OutOrStdout())
+	})
+	view := command(group, "view [branch]", "Show the stack selected by a branch", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		member, err := s.member(args)
 		if err != nil {
 			return err
 		}
-		head, err := stackHead(s.dir)
-		if err != nil {
-			return err
-		}
-		return s.view(member, head, cmd.OutOrStdout())
+		return s.view([]string{member}, cmd.OutOrStdout())
 	})
 	view.Aliases = []string{"show"}
-	rebase := command("rebase [branch]", "Rebase a stack in parent-first order", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
+	rebase := command(group, "rebase [branch]", "Rebase a stack in parent-first order", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		cont, _ := cmd.Flags().GetBool("continue")
 		abort, _ := cmd.Flags().GetBool("abort")
 		up, _ := cmd.Flags().GetBool("upstack")
@@ -96,20 +106,15 @@ func newStackCommand() *cobra.Command {
 			rebase.MarkFlagsMutuallyExclusive(scope, action)
 		}
 	}
-	command("remove <branch>", "Remove a landed layer and reconnect its children", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
+	command(group, "remove <branch>", "Remove a landed layer and reconnect its children in the stack", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		return s.remove(args[0])
 	})
-	command("unstack [branch]", "Forget the stack containing a branch", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
+	command(group, "unstack [branch]", "Forget the stack selected by a branch", cobra.MaximumNArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		member, err := s.member(args)
 		if err != nil {
 			return err
 		}
-		var names []string
-		s.Layers.walk(s.Layers.root(member), func(name string) { names = append(names, name) })
-		for _, name := range names {
-			delete(s.Layers, name)
-		}
-		return s.checkpoint()
+		return s.unstack(member)
 	})
 	return group
 }
@@ -127,9 +132,6 @@ func (s *stackRepo) member(args []string) (string, error) {
 		if name == "" {
 			return "", fmt.Errorf("detached HEAD; specify a stack branch")
 		}
-	}
-	if _, ok := s.Layers[name]; !ok {
-		return "", fmt.Errorf("branch %q does not belong to a stack", name)
 	}
 	return name, nil
 }

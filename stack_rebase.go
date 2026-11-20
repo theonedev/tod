@@ -51,7 +51,11 @@ func (s *stackRepo) startRebase(member string, up, down bool) error {
 	if err := requireClean(s.dir, false); err != nil {
 		return err
 	}
-	tree, names, tips, err := s.inspect(member)
+	tips, err := localStackTips(s.dir)
+	if err != nil {
+		return err
+	}
+	tree, names, err := s.inspect(member, tips)
 	if err != nil {
 		return err
 	}
@@ -59,7 +63,11 @@ func (s *stackRepo) startRebase(member string, up, down bool) error {
 	if err != nil {
 		return err
 	}
-	r := &stackRun{Dir: s.dir, Start: head, Original: maps.Clone(s.Layers), Planned: tree, Tips: map[string]string{}}
+	planned := maps.Clone(s.Layers)
+	for _, name := range names[1:] {
+		planned[name] = tree[name]
+	}
+	r := &stackRun{Dir: s.dir, Start: head, Original: maps.Clone(s.Layers), Planned: planned, Tips: map[string]string{}}
 	r.Tips[head] = tips[head]
 	if r.Tips[head] == "" {
 		return fmt.Errorf("starting branch %q has no commit", head)

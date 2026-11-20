@@ -21,13 +21,6 @@ type stackLayer struct {
 
 type stackTree map[string]stackLayer
 
-func (t stackTree) root(name string) string {
-	for t[name].Parent != "" {
-		name = t[name].Parent
-	}
-	return name
-}
-
 func (t stackTree) children(parent string) []string {
 	var names []string
 	for name, layer := range t {
@@ -55,8 +48,9 @@ func (t stackTree) destination(name string) string {
 }
 
 type stackState struct {
-	Layers stackTree `json:"layers"`
-	Run    *stackRun `json:"rebase,omitempty"`
+	Layers stackTree       `json:"layers"`
+	Bases  map[string]bool `json:"bases,omitempty"`
+	Run    *stackRun       `json:"rebase,omitempty"`
 }
 
 type stackRepo struct {
@@ -96,6 +90,9 @@ func openStack(dir string, write bool) (*stackRepo, func(), error) {
 	if err != nil {
 		close()
 		return nil, nil, err
+	}
+	if s.Bases == nil {
+		s.Bases = make(map[string]bool)
 	}
 	return s, close, nil
 }

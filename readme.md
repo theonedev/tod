@@ -139,7 +139,9 @@ tod build get <ref>
 tod build get-log <ref>
 
 # Create and inspect a local branch stack
-tod stack init core api --base main
+tod stack base add main
+tod stack add core --parent main
+tod stack add api --parent core
 tod stack view
 
 # Restack the tree after updating the local main branch
