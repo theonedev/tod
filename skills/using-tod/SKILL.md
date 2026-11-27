@@ -35,6 +35,13 @@ the `id` from `tod pr get-code-comments`.
 - Use `tod issue current-reference` or `tod pr current-reference` for the
   current checkout. Ask for the reference if the command cannot resolve it.
 
+## PR reviews
+
+Record `latestUpdateId` alongside `headCommitHash` from `tod pr get <pr>`
+when starting a review. Submit the decision with `tod pr approve <update-id>`
+or `tod pr request-changes <update-id>` using that saved ID. If the ID is stale, review the newer update
+before submitting a decision for it.
+
 ## Build reports
 
 - `tod build get-code-problems <build> "<report>" <severity>` returns findings

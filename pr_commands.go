@@ -281,10 +281,6 @@ var prEditCmd = &cobra.Command{
 	},
 }
 
-// runPullRequestOperation posts the (optional) text body to the given tod
-// endpoint for the supplied pull request reference. It is the shared
-// implementation used by `tod pr approve`, `request-changes`, `merge`,
-// and `discard`.
 func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body string) error {
 	currentProject, err := currentProjectFor(cmd)
 	if err != nil {
@@ -301,29 +297,39 @@ func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body
 	return nil
 }
 
+func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
+	id, err := strconv.ParseInt(updateID, 10, 64)
+	if err != nil || id <= 0 {
+		return fmt.Errorf("<update-id> must be the positive latestUpdateId from the PR you reviewed")
+	}
+	summary, err := readMarkdownFlag(cmd, "summary")
+	if err != nil {
+		return err
+	}
+	body, err := postText(endpoint, url.Values{"updateId": {updateID}}, summary)
+	if err != nil {
+		return err
+	}
+	emit(body)
+	return nil
+}
+
 var prApproveCmd = &cobra.Command{
-	Use:   "approve <pr-reference>",
-	Short: "Approve a pull request as a pending reviewer",
+	Use:   "approve <update-id>",
+	Short: "Approve the pull request update reviewed (latestUpdateId from tod pr get)",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		summary, err := readMarkdownFlag(cmd, "summary")
-		if err != nil {
-			return err
-		}
-		return runPullRequestOperation(cmd, "approve-pull-request", args[0], summary)
+		return reviewPullRequest(cmd, "approve-pull-request", args[0])
 	},
 }
 
 var prRequestChangesCmd = &cobra.Command{
-	Use:   "request-changes <pr-reference>",
-	Short: "Request changes on a pull request as a pending reviewer",
-	Args:  cobra.ExactArgs(1),
+	Use:     "request-changes <update-id>",
+	Aliases: []string{"request-for-changes"},
+	Short:   "Request changes on the pull request update reviewed (latestUpdateId from tod pr get)",
+	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		summary, err := readMarkdownFlag(cmd, "summary")
-		if err != nil {
-			return err
-		}
-		return runPullRequestOperation(cmd, "request-changes-on-pull-request", args[0], summary)
+		return reviewPullRequest(cmd, "request-changes-on-pull-request", args[0])
 	},
 }
 
@@ -639,10 +645,10 @@ func initPullRequestCommands() {
 	prEditCmd.Flags().Bool("auto-merge", false, "Whether or not to enable auto-merge")
 	prEditCmd.Flags().String("auto-merge-commit-message", "", "Preset commit message for auto merge")
 
-	prApproveCmd.Flags().String("summary", "", "Optional Markdown review summary")
-	prApproveCmd.Flags().String("summary-file", "", "Read the Markdown review summary from a file (use - for stdin); cannot be combined with --summary")
-	prRequestChangesCmd.Flags().String("summary", "", "Optional Markdown review summary")
-	prRequestChangesCmd.Flags().String("summary-file", "", "Read the Markdown review summary from a file (use - for stdin); cannot be combined with --summary")
+	for _, cmd := range []*cobra.Command{prApproveCmd, prRequestChangesCmd} {
+		cmd.Flags().String("summary", "", "Optional Markdown review summary")
+		cmd.Flags().String("summary-file", "", "Read the Markdown review summary from a file (use - for stdin); cannot be combined with --summary")
+	}
 	prMergeCmd.Flags().String("commit-message", "", "Optional merge commit message (must satisfy server-side validation if provided)")
 	prDiscardCmd.Flags().String("comment", "", "Optional Markdown comment explaining the discard")
 	prDiscardCmd.Flags().String("comment-file", "", "Read the Markdown comment from a file (use - for stdin); cannot be combined with --comment")

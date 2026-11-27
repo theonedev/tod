@@ -150,8 +150,8 @@ tod issue add-comment TOD-17 --file report.md
 tod pr add-comment 42 --file - < report.md
 tod issue change-state TOD-17 Closed --comment-file resolution.md
 tod issue log-work TOD-17 2 --comment-file work-log.md
-tod pr approve 42 --summary-file review.md
-tod pr request-changes 42 --summary-file review.md
+tod pr approve 71 --summary-file review.md
+tod pr request-changes 71 --summary-file review.md
 tod pr discard 42 --comment-file reason.md
 tod pr add-code-comment 42 --on-file src/main.go --from-line 10 --file review.md
 tod code-comment add-reply 123 --file reply.md
@@ -205,8 +205,8 @@ the valid choices.
 | `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr edit <ref>` | Edit a pull request. Flags: `--title`, `--description` or `--description-file` (use `-` for stdin), `--assignee`, `--add-reviewer`, `--remove-reviewer`, `--label`, `--merge-strategy`, `--auto-merge`, `--auto-merge-commit-message`. |
-| `tod pr approve <ref>` | Approve a pull request as a pending reviewer. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
-| `tod pr request-changes <ref>` | Request changes on a pull request as a pending reviewer. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr approve <update-id>` | Approve a pull request as a pending reviewer. Use the `latestUpdateId` from `tod pr get` for the revision reviewed. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr request-changes <update-id>` | Request changes on a pull request as a pending reviewer. Also accepts `tod pr request-for-changes <update-id>`. Use the `latestUpdateId` from `tod pr get` for the revision reviewed. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
 | `tod pr merge <ref>` | Merge a pull request. Flag: `--commit-message`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |

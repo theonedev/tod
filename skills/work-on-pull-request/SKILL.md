@@ -29,7 +29,7 @@ When the prompt supplies an event timestamp, check activity around and since it.
 | Situation | Work |
 | --- | --- |
 | Your review on an open PR is `PENDING` | Review the current head and draft your formal outcome. |
-| You submitted the open PR | Address outstanding review feedback. Use `statusDate`, summaries just before the status change, code threads, and later commits or replies to identify what still needs attention. Plan resolve/unresolve actions for code comments as appropriate. |
+| You submitted the open PR | Check the `reviews` list in `tod pr get <pr>` for each active reviewer’s current status. Read the reviewer’s summary in the PR comments and check the code threads. Use comment timestamps, later commits, and replies to identify what still needs attention. Plan resolve/unresolve actions for code comments as appropriate. |
 | PR discussion | Reply only when it concerns you and needs a response. |
 | PR maintenance | As submitter or assignee of an open PR, use supplied `RESOLVE_MERGE_CONFLICTS` and `FIX_FAILED_BUILDS` responsibilities to select work. In manual work without supplied responsibilities, check `hasMergeConflicts` and current build failures. Resolve conflicts first when both apply. |
 | `MERGE_IF_ACCEPTABLE` | As assignee, review a mergeable PR. Save a merge action if acceptable, or draft actionable feedback in a PR comment mentioning the submitter if changes are needed. |
@@ -39,8 +39,10 @@ relevant discussion work.
 
 ## Review and discussion
 
-Review with `tod pr get-patch <pr> --for-code-review`. Inspect relevant files at
-the PR head when the patch needs context, using `git show <head>:<path>` and
+Before fetching the patch, record `latestUpdateId` and `headCommitHash` from
+the same `tod pr get <pr>` response. Review with
+`tod pr get-patch <pr> --for-code-review`. Inspect relevant files at
+the recorded head when the patch needs context, using `git show <head>:<path>` and
 fetching the head if needed. Use the fixed issues as the specification unless
 the prompt provides one. Check correctness, edge cases, security, style, and
 test coverage.
@@ -119,7 +121,7 @@ list in the session. Preserve exact Markdown and action parameters.
 
 - PR comment, or code comment with file and line range.
 - Code-thread reply, resolve, or unresolve with comment ID and any note.
-- Approve or request changes with any review summary.
+- Approve or request changes with the recorded `latestUpdateId` and any review summary.
 - Merge, with the reviewed head for an automatic merge.
 
 Base code-comment resolution changes on the current code and discussion:

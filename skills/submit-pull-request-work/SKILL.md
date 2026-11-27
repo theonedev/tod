@@ -54,7 +54,7 @@ actions, report that there is nothing to submit.
 | Line-anchored finding | `tod pr add-code-comment <pr> --file <file> --on-file <path> --from-line <line> [--to-line <line>]` |
 | Code-thread reply | `tod code-comment add-reply <id> --file <file>` |
 | Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>`, with `--note-file <file>` when there is a note |
-| Formal review outcome | `tod pr approve <pr>` or `tod pr request-changes <pr>`, with `--summary-file <file>` when there is a summary. Use the outcome for your pending review. |
+| Formal review outcome | `tod pr approve <update-id>` or `tod pr request-changes <update-id>`, with `--summary-file <file>` when there is a summary. Pass the `latestUpdateId` saved with the review action. If the server rejects it as stale, review the new update before submitting a decision for it. |
 
 OneDev posts a resolve or unresolve note as a reply. If saved actions repeat
 the same explanation in a reply and a status change note for the same thread,

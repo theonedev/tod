@@ -35,7 +35,8 @@ func TestAPICommandsWithoutCheckout(t *testing.T) {
 		{"get project issue fields", issueGetValidFieldsCmd, nil, map[string]string{"project": "acme/project"}, "GET", "get-valid-issue-fields", map[string]string{"project": "acme/project"}},
 		{"create issue branch", issueCreateBranchCmd, []string{"acme/project#42"}, nil, "POST", "ensure-issue-branch", map[string]string{"reference": "acme/project#42"}},
 		{"comment on issue", issueAddCommentCmd, []string{"ACME-42", "Investigating"}, nil, "POST", "add-issue-comment", map[string]string{"reference": "ACME-42"}},
-		{"approve PR", prApproveCmd, []string{"ACME-42"}, nil, "POST", "approve-pull-request", map[string]string{"reference": "ACME-42"}},
+		{"approve PR", prApproveCmd, []string{"71"}, nil, "POST", "approve-pull-request", map[string]string{"updateId": "71"}},
+		{"request PR changes", prRequestChangesCmd, []string{"73"}, nil, "POST", "request-changes-on-pull-request", map[string]string{"updateId": "73"}},
 		{"create PR", prCreateCmd, []string{"Fix login"}, map[string]string{"source-project": "acme/project", "source-branch": "issue-42"}, "POST", "create-pull-request", map[string]string{"sourceProject": "acme/project"}},
 		{"PR title requirements", prGetTitleAndDescriptionRequirementCmd, nil, map[string]string{"source-project": "acme/project", "source-branch": "issue-42"}, "GET", "get-pull-request-title-and-description-requirement", map[string]string{"sourceProject": "acme/project", "sourceBranch": "issue-42"}},
 		{"PR commit requirements", prGetCommitMessageRequirementCmd, nil, map[string]string{"source-project": "acme/project", "source-branch": "issue-42"}, "GET", "get-pull-request-commit-message-requirement", map[string]string{"sourceProject": "acme/project", "sourceBranch": "issue-42"}},
@@ -52,7 +53,7 @@ func TestAPICommandsWithoutCheckout(t *testing.T) {
 					return
 				}
 				query := r.URL.Query()
-				for _, name := range []string{"currentProject", "project", "sourceProject", "targetProject", "targetBranch"} {
+				for _, name := range []string{"currentProject", "project", "sourceProject", "targetProject", "targetBranch", "reference"} {
 					if test.query[name] == "" && query.Has(name) {
 						t.Errorf("optional %s should be absent, got %q", name, query.Get(name))
 					}
