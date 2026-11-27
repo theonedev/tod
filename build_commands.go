@@ -66,6 +66,27 @@ var buildGetCmd = &cobra.Command{
 	},
 }
 
+var buildCancelCmd = &cobra.Command{
+	Use:   "cancel <build-reference>",
+	Short: "Request cancellation of an unfinished build",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		currentProject, err := currentProjectFor(cmd)
+		if err != nil {
+			return err
+		}
+		body, err := apiPostBytes("cancel-build", url.Values{
+			"currentProject": {currentProject},
+			"reference":      {args[0]},
+		})
+		if err != nil {
+			return err
+		}
+		emit(body)
+		return nil
+	},
+}
+
 var buildGetLogCmd = &cobra.Command{
 	Use:   "get-log <build-reference>",
 	Short: "Get the log for a build",
@@ -756,6 +777,7 @@ func initBuildCommands() {
 		buildGetUnitTestReportCmd,
 		buildGetChangesSinceSuccessCmd,
 		buildRunCmd,
+		buildCancelCmd,
 		buildGetSpecSchemaCmd,
 		buildCheckSpecCmd,
 		buildGetQueryDescriptionCmd,

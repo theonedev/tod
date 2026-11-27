@@ -18,7 +18,7 @@ only `id` and `link`, since these records have no number or reference of their
 own. Resolving or unresolving a code comment also returns its `id` and `link`.
 Descriptions, comment text, notes, and other entity fields are not echoed.
 
-The server's build submission response likewise contains only `id`, `number`,
+Build submission and cancellation responses likewise contain only `id`, `number`,
 `reference`, and `link`. `tod build run` streams build logs and the final status.
 
 Use the corresponding `get`, `get-comments`, or `get-code-comments` command
@@ -272,6 +272,7 @@ require a repository.
 | `tod build get-unit-test-report <ref> <report-name>` | Unit test report data. Use `--artifact <path>` to download a report artifact instead. |
 | `tod build get-changes-since-success <ref>` | Patch between the build's commit and the previous successful similar build. |
 | `tod build run <job-name>` | Run a job against a branch, tag, or local changes. Flags: exactly one of `--branch`, `--tag`, or `--local`; `--project` (branch/tag only); `-p key=value`. Streams the log. |
+| `tod build cancel <ref>` | Request cancellation of an unfinished build. Requires permission to run its job. If the build has already finished, the command succeeds and returns its identity. |
 | `tod build get-spec-schema` | Print the build spec YAML definition. |
 | `tod build check-spec` | Validate (and upgrade) `.onedev-buildspec.yml` in the working directory. |
 | `tod build get-query-description` | Print the OneDev build query DSL description (syntax reference for `--query` of `build list`). |
