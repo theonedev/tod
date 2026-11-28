@@ -26,7 +26,7 @@ var codeCommentAddReplyCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postText("add-code-comment-reply", url.Values{
+		body, err := postComment(cmd, "add-code-comment-reply", url.Values{
 			"commentId": {commentId},
 		}, content)
 		if err != nil {
@@ -50,7 +50,7 @@ var codeCommentResolveCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postText("resolve-code-comment", url.Values{
+		body, err := postComment(cmd, "resolve-code-comment", url.Values{
 			"commentId": {commentId},
 		}, note)
 		if err != nil {
@@ -74,7 +74,7 @@ var codeCommentUnresolveCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postText("unresolve-code-comment", url.Values{
+		body, err := postComment(cmd, "unresolve-code-comment", url.Values{
 			"commentId": {commentId},
 		}, note)
 		if err != nil {
@@ -86,13 +86,14 @@ var codeCommentUnresolveCmd = &cobra.Command{
 }
 
 func parseCommentId(raw string) (string, error) {
-	if _, err := strconv.ParseInt(raw, 10, 64); err != nil {
-		return "", fmt.Errorf("<comment-id> must be a positive integer (run 'tod pr get-code-comments <pr-reference>' to list IDs)")
+	if id, err := strconv.ParseInt(raw, 10, 64); err != nil || id <= 0 {
+		return "", fmt.Errorf("<comment-id> must be a positive integer")
 	}
 	return raw, nil
 }
 
 func initCodeCommentCommands() {
+	addAttachmentFlag(codeCommentAddReplyCmd, codeCommentResolveCmd, codeCommentUnresolveCmd)
 	codeCommentAddReplyCmd.Flags().String("file", "", "Read the Markdown reply from a file (use - for stdin) instead of <content>")
 	codeCommentResolveCmd.Flags().String("note", "", "Optional Markdown note explaining the resolution")
 	codeCommentResolveCmd.Flags().String("note-file", "", "Read the Markdown note from a file (use - for stdin); cannot be combined with --note")

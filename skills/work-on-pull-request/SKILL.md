@@ -117,7 +117,8 @@ applying a fix. One change can fix several builds once you confirm their cause.
 Leave completed edits uncommitted and changed submodules on default branches
 with upstreams. Record whether code is ready to submit, including when there
 is no work. Keep planned OneDev actions in an ordered `<saved-pr-actions>`
-list in the session. Preserve exact Markdown and action parameters.
+list in the session. Preserve each action’s exact Markdown, parameters, and
+attachment paths in upload order.
 
 - PR comment, or code comment with file and line range.
 - Code-thread reply, resolve, or unresolve with comment ID and any note.
@@ -132,10 +133,10 @@ When resolving or reopening a thread, put the explanation in the status change
 note. OneDev posts that note as a reply. Use a standalone reply when the thread
 status stays the same.
 
-Omit blank text-only actions and optional notes. Use OneDev references such
-as `PR #42`, `issue team/app#7`, and `build APP-9`. For automated feedback
-accompanying a push or formal review, omit mentions. In PR discussion comments,
-mention someone when you need a response.
+Omit comment and reply drafts with neither text nor attachments. Use OneDev
+references such as `PR #42`, `issue team/app#7`, and `build APP-9`. For
+automated feedback accompanying a push or formal review, omit mentions. In PR
+discussion comments, mention someone when you need a response.
 
 A request such as “work on PR 123” ends after reporting the prepared work.
 Commit, push, or apply saved OneDev actions only when the user or automated

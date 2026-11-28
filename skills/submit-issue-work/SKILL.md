@@ -10,9 +10,10 @@ supplied by the prompt or session, or run `tod issue current-reference`. If
 the reference cannot be resolved, report the error and stop.
 
 Take issue comments from the prompt or `<saved-issue-comments>` in the session.
-Keep their exact text and order. Omit blank drafts. For comments-only work,
-an explicit no-code handoff, or a detached HEAD, go straight to **Post
-comments** and leave the checkout as it is.
+Preserve their exact text and order. If a PR description or issue comment has
+attachments, pass one `--attach <path>` per attachment in the order listed
+for that draft. For comments-only work, an explicit no-code handoff, or a
+detached HEAD, go straight to **Post comments** and leave the checkout as it is.
 
 ## Verify the branch and choose the PR
 
@@ -72,10 +73,10 @@ Post every saved comment in order after any code submission succeeds. If
 code submission fails, stop before posting the saved comments. With no code
 or comments, report that there is nothing to submit.
 
-Use `tod issue add-comment <issue> --file <comment-file>` for each comment,
-with the exact Markdown in a temporary file outside the checkout. For stdin,
-use `--file -` with a quoted heredoc. Use OneDev references such as `PR #42`,
-`issue team/app#7`, and `build APP-9`. Shell-quote titles and commit messages
+Use `tod issue add-comment <issue>` for each draft with text or attachments. Pass
+any Markdown via `--file <comment-file>` from a temporary file outside the
+checkout, or use `--file -` with a quoted heredoc. Use OneDev references such
+as `PR #42`, `issue team/app#7`, and `build APP-9`. Shell-quote titles and commit messages
 so the shell preserves them literally.
 
 ## Restore the checkout after code submission

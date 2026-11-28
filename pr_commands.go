@@ -182,7 +182,7 @@ var prCreateCmd = &cobra.Command{
 		if targetBranch != "" {
 			payload["targetBranch"] = targetBranch
 		}
-		if description != "" {
+		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
 		}
 		if mergeStrategy != "" {
@@ -203,7 +203,7 @@ var prCreateCmd = &cobra.Command{
 			return err
 		}
 
-		body, err := postJSON("create-pull-request", url.Values{
+		body, err := postDescription(cmd, "create-pull-request", url.Values{
 			"sourceProject":  {sourceProject},
 			"targetProject":  {targetProject},
 			"currentProject": {currentProject},
@@ -237,7 +237,7 @@ var prEditCmd = &cobra.Command{
 		if title != "" {
 			payload["title"] = title
 		}
-		if description != "" {
+		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
 		}
 		if mergeStrategy != "" {
@@ -269,7 +269,7 @@ var prEditCmd = &cobra.Command{
 			return err
 		}
 
-		body, err := postJSON("edit-pull-request", url.Values{
+		body, err := postDescription(cmd, "edit-pull-request", url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 		}, payload)
@@ -306,7 +306,7 @@ func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
 	if err != nil {
 		return err
 	}
-	body, err := postText(endpoint, url.Values{"updateId": {updateID}}, summary)
+	body, err := postComment(cmd, endpoint, url.Values{"updateId": {updateID}}, summary)
 	if err != nil {
 		return err
 	}
@@ -356,6 +356,8 @@ var prDiscardCmd = &cobra.Command{
 	},
 }
 
+var prEditCommentCmd = editCommentCommand("a pull request", "edit-pull-request-comment")
+
 var prAddCommentCmd = &cobra.Command{
 	Use:   "add-comment <pr-reference> [content]",
 	Short: "Add a Markdown comment to a pull request",
@@ -370,7 +372,7 @@ var prAddCommentCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postText("add-pull-request-comment", url.Values{
+		body, err := postComment(cmd, "add-pull-request-comment", url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 		}, content)
@@ -412,7 +414,7 @@ The line range must be visible in right side (added lines or equal lines inside 
 		if err != nil {
 			return err
 		}
-		body, err := postText("add-pull-request-code-comment", url.Values{
+		body, err := postComment(cmd, "add-pull-request-code-comment", url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 			"filePath":       {filePath},
@@ -659,6 +661,7 @@ func initPullRequestCommands() {
 	prAddCodeCommentCmd.Flags().Int("from-line", 0, "Start line number of the comment range, 1-based (required)")
 	prAddCodeCommentCmd.Flags().Int("to-line", 0, "End line number of the comment range, 1-based (defaults to --from-line)")
 
+	addAttachmentFlag(prCreateCmd, prEditCmd, prAddCommentCmd, prEditCommentCmd, prAddCodeCommentCmd, prApproveCmd, prRequestChangesCmd)
 	prCmd.AddCommand(
 		prListCmd,
 		prGetCmd,
@@ -675,6 +678,7 @@ func initPullRequestCommands() {
 		prMergeCmd,
 		prDiscardCmd,
 		prAddCommentCmd,
+		prEditCommentCmd,
 		prAddCodeCommentCmd,
 		prCheckoutCmd,
 		prCurrentReferenceCmd,

@@ -10,10 +10,10 @@ PR reference supplied by the prompt or session, or run `tod pr current-reference
 If the reference cannot be resolved, report the error and stop.
 
 Take PR actions from the prompt or `<saved-pr-actions>` in the session.
-Preserve their order, exact text, and parameters. Omit blank text-only
-actions and optional notes. For discussion-only, review-only, merge-only, or
-no-code work, or a detached HEAD, go straight to **Apply PR actions** and
-leave the checkout as it is.
+Preserve their order, exact text, and parameters.
+Omit comment and reply drafts with neither text nor attachments.
+For discussion-only, review-only, merge-only, or no-code work, or a detached
+HEAD, go straight to **Apply PR actions** and leave the checkout as it is.
 
 ## Verify the source branch
 
@@ -50,21 +50,19 @@ actions, report that there is nothing to submit.
 
 | Action | Command |
 | --- | --- |
-| General PR feedback | `tod pr add-comment <pr> --file <file>` |
-| Line-anchored finding | `tod pr add-code-comment <pr> --file <file> --on-file <path> --from-line <line> [--to-line <line>]` |
-| Code-thread reply | `tod code-comment add-reply <id> --file <file>` |
-| Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>`, with `--note-file <file>` when there is a note |
+| General PR feedback | `tod pr add-comment <pr> [--file <markdown>]` |
+| Create an inline code comment | `tod pr add-code-comment <pr> --on-file <source-path> --from-line <line> [--to-line <line>] [--file <markdown>]` |
+| Reply to an inline code comment | `tod code-comment add-reply <id> [--file <markdown>]` |
+| Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>`, with `--note-file <markdown>` when there is a note |
 | Formal review outcome | `tod pr approve <update-id>` or `tod pr request-changes <update-id>`, with `--summary-file <file>` when there is a summary. Pass the `latestUpdateId` saved with the review action. If the server rejects it as stale, review the new update before submitting a decision for it. |
 
-OneDev posts a resolve or unresolve note as a reply. If saved actions repeat
-the same explanation in a reply and a status change note for the same thread,
-apply the status change with its note once. If you already posted the reply,
-apply the status change without a note.
+For any action above with attachments, pass one `--attach <path>` per
+attachment in the order listed for that action.
 
-OneDev posts an approval or change-request summary as a PR comment. If saved
-actions repeat the same feedback in a general comment and a review summary
-for the same PR, submit the review with its summary once. If you already posted
-the comment, submit the review without a summary.
+OneDev posts resolve and unresolve notes as replies and formal review summaries
+as PR comments. When a separate draft duplicates that text and its attachments,
+post the feedback once with the status change or review. If the feedback was
+already posted, submit just the status change or review.
 
 Pass exact Markdown via temporary files outside the checkout. For stdin,
 use a quoted heredoc with `--file -`, `--note-file -`, or `--summary-file -`.

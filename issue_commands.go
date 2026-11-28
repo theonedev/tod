@@ -101,7 +101,7 @@ Fields marked requiredOnCreate need a value.`,
 			return err
 		}
 		payload["title"] = args[0]
-		if description != "" {
+		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
 		}
 		if len(iterations) > 0 {
@@ -119,7 +119,7 @@ Fields marked requiredOnCreate need a value.`,
 			return err
 		}
 
-		body, err := postJSON("create-issue", url.Values{
+		body, err := postDescription(cmd, "create-issue", url.Values{
 			"project":        {project},
 			"currentProject": {currentProject},
 		}, payload)
@@ -153,7 +153,7 @@ var issueEditCmd = &cobra.Command{
 		if title != "" {
 			payload["title"] = title
 		}
-		if description != "" {
+		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
 		}
 		if len(iterations) > 0 {
@@ -171,7 +171,7 @@ var issueEditCmd = &cobra.Command{
 			return err
 		}
 
-		body, err := postJSON("edit-issue", url.Values{
+		body, err := postDescription(cmd, "edit-issue", url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 		}, payload)
@@ -274,6 +274,8 @@ Run 'tod issue get-valid-links' for valid link names.`,
 	},
 }
 
+var issueEditCommentCmd = editCommentCommand("an issue", "edit-issue-comment")
+
 var issueAddCommentCmd = &cobra.Command{
 	Use:   "add-comment <issue-reference> [content]",
 	Short: "Add a Markdown comment to an issue",
@@ -288,7 +290,7 @@ var issueAddCommentCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postText("add-issue-comment", url.Values{
+		body, err := postComment(cmd, "add-issue-comment", url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 		}, content)
@@ -507,6 +509,7 @@ func initIssueCommands() {
 	issueCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the issue branch")
 	issueGetValidFieldsCmd.Flags().String("project", "", "Project to inspect (defaults to current project, or all fields outside a checkout)")
 
+	addAttachmentFlag(issueCreateCmd, issueEditCmd, issueAddCommentCmd, issueEditCommentCmd)
 	issueCmd.AddCommand(
 		issueListCmd,
 		issueGetCmd,
@@ -517,6 +520,7 @@ func initIssueCommands() {
 		issueLinkCmd,
 		issueUnlinkCmd,
 		issueAddCommentCmd,
+		issueEditCommentCmd,
 		issueLogWorkCmd,
 		issueCreateBranchCmd,
 		issueCheckoutCmd,

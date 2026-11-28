@@ -23,6 +23,9 @@ func markdownContentArgs(fileFlag string) cobra.PositionalArgs {
 			}
 			return nil
 		}
+		if len(args) == 1 && cmd.Flags().Changed("attach") {
+			return nil
+		}
 		if len(args) != 2 {
 			return fmt.Errorf("<content> or --%s is required", fileFlag)
 		}
@@ -34,6 +37,9 @@ func markdownContentArgs(fileFlag string) cobra.PositionalArgs {
 }
 
 func readMarkdownContent(cmd *cobra.Command, args []string, fileFlag string) (string, error) {
+	if len(args) == 1 && !cmd.Flags().Changed(fileFlag) && cmd.Flags().Changed("attach") {
+		return "", nil
+	}
 	var content string
 	if len(args) == 2 {
 		content = args[1]

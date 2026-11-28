@@ -123,7 +123,7 @@ with `-` to read stdin (for example, `--description-file -`):
 | Comment | `--comment` | `--comment-file` | `issue change-state`, `issue log-work`, `pr discard` |
 | Note | `--note` | `--note-file` | `code-comment resolve`, `code-comment unresolve` |
 | Review summary | `--summary` | `--summary-file` | `pr approve`, `pr request-changes` |
-| Comment or reply | `<content>` argument | `--file` | `issue add-comment`, `pr add-comment`, `pr add-code-comment`, `code-comment add-reply` |
+| Comment or reply | `<content>` argument | `--file` | `issue add-comment`, `issue edit-comment`, `pr add-comment`, `pr edit-comment`, `pr add-code-comment`, `code-comment add-reply` |
 
 The commands with named inline flags no longer accept the old `--file` flag.
 
@@ -133,7 +133,7 @@ commented on.
 File/stdin input replaces the inline `<content>` argument or the corresponding
 `--description`, `--comment`, `--note`, or `--summary` flag; supplying both is an
 error, even if the inline value is empty. Commands that add a comment or reply
-require nonblank content from either source. Descriptions, comments, notes, and
+accept attachments alone or nonblank content from either source. Descriptions, comments, notes, and
 summaries on other operations remain optional. An inline `-` is still literal
 text; stdin is read only when `-` is passed to the matching file-input flag.
 
@@ -163,6 +163,28 @@ Please preserve this text literally.
 MARKDOWN
 ```
 
+### Attachments
+
+Use repeatable `--attach <path>` with issue and PR creation, description edits,
+general comment creation and edits, PR code comments and replies, code comment
+resolution notes, and PR approval or request-changes summaries.
+The path is relative to the current directory or absolute, just like `--file`.
+
+```bash
+tod issue create 'Login fails' --description 'See ![Login form](attachment:screenshot.png).' --attach screenshot.png
+tod pr add-code-comment 42 --on-file app.go --from-line 12 --file review.md --attach trace.log
+tod issue edit-comment 17 --attach 'console output.txt'
+tod code-comment resolve 123 --note-file resolution.md --attach screenshot.png
+tod pr request-changes 71 --summary-file review.md --attach test-results.txt
+```
+
+Use the exact flag path in a Markdown destination. For spaces, use angle brackets,
+such as `[Log](<attachment:console output.txt>)`. A file can appear several times.
+Files with no matching destination are appended in flag order. JPEG, GIF and PNG
+files are embedded by default. On edits, passing only attachments appends them
+to the existing description or comment. To choose their placement, supply the
+replacement Markdown.
+
 ## `tod issue`
 
 | Command | Description |
@@ -176,6 +198,7 @@ MARKDOWN
 | `tod issue link <source ref> <link-name> <target ref>` | Add `<target ref>` as `<link-name>` of `<source ref>` (run `tod issue get-valid-links` for valid link names). |
 | `tod issue unlink <source ref> <link-name> <target ref>` | Remove `<target ref>` as `<link-name>` of `<source ref>` (run `tod issue get-valid-links` for valid link names). Fails if the link does not exist. |
 | `tod issue add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
+| `tod issue edit-comment <comment-id> [content]` | Edit a comment by ID from `tod issue get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod issue log-work <ref> <hours>` | Record time spent (`<hours>` must be a positive integer). Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod issue create-branch <ref>` | Create the issue branch on the server if it does not exist, and print the branch name. No checkout required; use a qualified reference without a current project. |
 | `tod issue checkout <ref>` | Check out the issue branch into the working directory, set up remote tracking, and update already retrieved submodules. Flag: `--for-write`. |
@@ -210,6 +233,7 @@ the valid choices.
 | `tod pr merge <ref>` | Merge a pull request. Flag: `--commit-message`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
+| `tod pr edit-comment <comment-id> [content]` | Edit a comment by ID from `tod pr get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod pr add-code-comment <ref> [content]` | Add a Markdown code comment to a line range visible on the right side of the PR patch. Flags: `--on-file` (source path, required), `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input instead of inline content; use `-` for stdin). |
 | `tod pr checkout <ref>` | Check out the pull request into the working directory and update already retrieved submodules. Flag: `--for-write`. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |

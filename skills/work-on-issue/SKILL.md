@@ -56,10 +56,10 @@ from the request or issue and read `tod build get <build>` and
 
 Leave completed edits uncommitted and changed submodules on their default
 branches with upstreams. Record whether completed code is ready to submit,
-including for discussion-only and no-op runs. Keep the exact Markdown of each
-intended issue comment, in order, in `<saved-issue-comments>` in the session.
-Omit blank drafts. Use OneDev references such as `PR #42`, `issue team/app#7`,
-and `build APP-9`.
+including for discussion-only and no-op runs. In `<saved-issue-comments>` in
+the session, save each comment’s exact Markdown and attachment paths in order.
+Skip drafts with neither text nor attachments. Use OneDev references such as `PR #42`,
+`issue team/app#7`, and `build APP-9`.
 
 A request such as “work on issue 123” ends after reporting the prepared work.
 Commit, push, or post saved comments only when the user or automated prompt
