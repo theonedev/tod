@@ -1,14 +1,55 @@
 ---
 name: using-tod
-description: Query and operate on OneDev issues, pull requests, builds, and projects with tod. Use for general OneDev tasks outside the specialized workflows.
+description: Use the tod CLI to query and manage OneDev issues, pull requests, and CI builds, look up projects, or manage local Git branch stacks. Use for general tod tasks outside the specialized OneDev workflows.
 ---
 
 # Use the tod CLI
 
-Use `tod` configured with `server-url` and `access-token`. Run `tod --help`
-to find commands and `tod <command> --help` for arguments and flags.
-API commands generally print the server response. Code-comment commands use
-the `id` from `tod pr get-code-comments`.
+Server commands require `server-url` and `access-token`. Use `tod config set`
+for setup and `tod config get` to inspect the active configuration with the
+token redacted. Run `tod --help` for command groups, `tod <group> --help` for
+subcommands, and `--help` on any command for its arguments and flags.
+
+## Choose a command
+
+- **Projects.** Use `tod project list` or `get <project-path>` to find projects,
+  and `tod project current` or `tod remote` to identify checkout context.
+- **Issues.** Use `tod issue` to find, create, edit, comment on, link, or
+  change the state of an issue, log work, or create and check out its branch.
+  Run `tod issue get-valid-fields --project <project>` for allowed values and
+  fields required on creation, and `tod issue get-valid-links` for link names.
+- **Pull requests.** Use `tod pr get-patch`, `get-builds`, `get-comments`, and
+  `get-code-comments` to inspect changes, CI, and discussion. Use `tod pr` to
+  create or edit a PR, check it out, add general or line-anchored comments,
+  submit a review decision, merge, or discard it. Use
+  `tod pr get-title-and-description-requirement` and
+  `tod pr get-commit-message-requirement` for the proposed PR's rules.
+  `tod code-comment add-reply`, `resolve`, and `unresolve` take the `id` from
+  `tod pr get-code-comments`.
+- **CI builds.** Use `tod build get-log`, `get-changes-since-success`, and the
+  report commands to investigate a build. Choose `--branch`, `--tag`, or
+  `--local` for `tod build run`. Pass `--project` only with `--branch` or
+  `--tag`. Use `tod build cancel` to request cancellation.
+  `tod build get-spec-schema` shows the build spec format. `tod build check-spec`
+  validates the local spec and can upgrade it in place.
+- **Local branch stacks.** Use `tod stack list` or `view` to inspect branch
+  trees and rebase status. Use `base add` to register a base, `add` to extend
+  a stack, `rebase` to restack it, and `remove` to drop a landed layer while
+  keeping its branch. Stack commands work offline in a Git worktree and share
+  metadata across linked worktrees.
+- **Supporting lookups.** Use `tod get-login-name`, `tod get-valid-labels`,
+  `tod get-unix-timestamp` (milliseconds), and `tod get-commit-message-requirement`
+  (for a branch in the current project).
+
+## Queries and responses
+
+- Run `tod <group> get-query-description` for the server's `--query` syntax
+  for `issue`, `pr`, `build`, or `project` lists.
+- Lists default to 25 results. If a page is full and you need every match,
+  repeat the query with `--offset` advanced by `--count` until a page is short.
+- API commands generally print the server response. Issue, PR, and build
+  mutations typically return identifiers and links. Use `get`, `get-comments`,
+  or `get-code-comments` when you need the full details.
 
 ## Project and reference context
 
@@ -20,15 +61,15 @@ the `id` from `tod pr get-code-comments`.
   checkouts. Qualify references in global queries such as
   `fixed in pull request "myproject#42"`.
 - Issue, PR, and build lists use `--project`, then the current project,
-  then all accessible projects. Outside a checkout, specify `--project`
-  for issue creation and branch/tag builds. For PR creation and its
-  requirement queries, supply `--source-project` and `--source-branch`.
+  then all accessible projects. Outside a checkout, use `--project` for issue
+  creation and branch/tag builds, and `--source-project` and `--source-branch`
+  for PR creation and its requirement queries.
 - Checkout and current-reference commands, `tod project current`,
   `tod remote`, top-level `tod get-commit-message-requirement`,
   `tod build check-spec`, and `tod build run --local` need a local
-  repository. Local builds infer the project from the checkout and reject
-  `--project`. For API-only work, use qualified references and explicit
-  project flags directly.
+  OneDev repository. `tod build run --local` infers the project from the
+  checkout and uploads a snapshot of local changes to OneDev for CI.
+  Use qualified references and explicit project flags for API-only work.
 - `tod issue create-branch` accepts a qualified reference without a
   checkout. `tod issue checkout` requires the issue project's repository and
   can create the server branch even without `--for-write`.
