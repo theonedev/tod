@@ -552,14 +552,25 @@ func findMainGitRoot(workingDir string) (string, error) {
 }
 
 func checkBuildSpec(workingDir string, logger *log.Logger) error {
-	_, project, err := inferProject(workingDir)
-	if err != nil {
-		return err
-	}
-
 	gitRoot, err := findGitRoot(workingDir)
 	if err != nil {
 		return fmt.Errorf("failed to find git root directory: %v", err)
+	}
+
+	branchCmd := exec.Command("git", "branch", "--show-current")
+	branchCmd.Dir = gitRoot
+	branchOutput, err := branchCmd.Output()
+	if err != nil {
+		return fmt.Errorf("failed to determine current branch: %w", err)
+	}
+	branch := strings.TrimSpace(string(branchOutput))
+	if branch == "" {
+		return fmt.Errorf("check-spec requires a checked-out branch (HEAD is detached)")
+	}
+
+	_, project, err := inferProject(workingDir)
+	if err != nil {
+		return err
 	}
 
 	buildSpecFile := filepath.Join(gitRoot, ".onedev-buildspec.yml")
@@ -572,7 +583,8 @@ func checkBuildSpec(workingDir string, logger *log.Logger) error {
 		return fmt.Errorf("failed to read build spec: %v", err)
 	}
 
-	apiURL := config.ServerUrl + "/~api/tod/check-build-spec?project=" + url.QueryEscape(project)
+	query := url.Values{"project": {project}, "branch": {branch}}
+	apiURL := config.ServerUrl + "/~api/tod/check-build-spec?" + query.Encode()
 
 	req, err := http.NewRequest("POST", apiURL, strings.NewReader(string(buildSpecContent)))
 	if err != nil {
