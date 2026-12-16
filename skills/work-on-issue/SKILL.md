@@ -29,9 +29,10 @@ If the reference cannot be resolved, report the error and stop.
 
 ## Do the work
 
-Use the current checkout for discussion and investigation. For edits that
-require the issue branch, run `tod issue checkout --for-write <issue>` to prepare
-the branch and upstream. Respect a request to keep the current checkout.
+Use the current checkout for discussion and investigation. Before making any
+edits, always run `tod issue checkout --for-write <issue>` to prepare the issue
+branch and upstream, unless the user explicitly requests keeping the current
+checkout. If checkout fails, report the error and stop before editing.
 
 For build investigation or repair, identify the relevant build reference
 from the request or issue and read `tod build get <build>` and
