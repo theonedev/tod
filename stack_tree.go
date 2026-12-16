@@ -15,14 +15,14 @@ func repairRange(child, parent string) error {
 	return fmt.Errorf("%w for %q onto %q: rebase %q onto %q keeping only its own changes, then retry registration (tod stack add %s for a registered branch)", errStackBoundary, child, parent, child, parent, stackArgument(child))
 }
 
-func registrationFork(dir, child, parent, tip, base string) (string, error) {
-	onPath, err := firstParent(dir, base, tip)
+func registrationFork(dir, child, parent, tip, destTip string) (string, error) {
+	onPath, err := firstParent(dir, destTip, tip)
 	if err != nil || onPath {
-		return base, err
+		return destTip, err
 	}
 	// A parent merged through a side branch is not the start of the
 	// child's own first-parent history.
-	contained, err := ancestor(dir, base, tip)
+	contained, err := ancestor(dir, destTip, tip)
 	if err != nil {
 		return "", err
 	}
@@ -34,7 +34,7 @@ func registrationFork(dir, child, parent, tip, base string) (string, error) {
 		return "", err
 	}
 	if fork == "" {
-		fork, err = optionalGit(dir, "merge-base", "--all", base, tip)
+		fork, err = optionalGit(dir, "merge-base", "--all", destTip, tip)
 		if err != nil {
 			return "", err
 		}
@@ -43,7 +43,7 @@ func registrationFork(dir, child, parent, tip, base string) (string, error) {
 		}
 		// A merge into the parent through a side branch is not evidence
 		// that the child branched from that side branch.
-		if ok, err := firstParent(dir, fork, base); err != nil {
+		if ok, err := firstParent(dir, fork, destTip); err != nil {
 			return "", err
 		} else if !ok {
 			return "", repairRange(child, parent)
@@ -161,28 +161,28 @@ func sortedStackNames(set map[string]bool) []string {
 	return names
 }
 
-func (s *stackRepo) addBases(names []string) error {
+func (s *stackRepo) addTrunks(names []string) error {
 	tips, err := localStackTips(s.dir)
 	if err != nil {
 		return err
 	}
 	for _, name := range names {
 		if tips[name] == "" {
-			return fmt.Errorf("base %q must be a local branch with a commit", name)
+			return fmt.Errorf("trunk %q must be a local branch with a commit", name)
 		}
 	}
 	for _, name := range names {
-		s.Bases[name] = true
+		s.Trunks[name] = true
 	}
 	return s.save()
 }
 
-func (s *stackRepo) removeBases(names []string) error {
+func (s *stackRepo) removeTrunks(names []string) error {
 	layers := make(map[string]bool)
 	// Select all affected stacks before removing any boundaries so nested
-	// bases can be removed together in either order.
+	// trunks can be removed together in either order.
 	for _, name := range names {
-		if !s.Bases[name] {
+		if !s.Trunks[name] {
 			continue
 		}
 		for _, child := range s.Layers.children(name) {
@@ -199,7 +199,7 @@ func (s *stackRepo) removeBases(names []string) error {
 		delete(s.Layers, layer)
 	}
 	for _, name := range names {
-		delete(s.Bases, name)
+		delete(s.Trunks, name)
 	}
 	return s.checkpoint()
 }
@@ -207,44 +207,44 @@ func (s *stackRepo) removeBases(names []string) error {
 func (s *stackRepo) stackSelectors() []string {
 	selectors := make(map[string]bool)
 	for name, layer := range s.Layers {
-		if s.Bases[layer.Parent] {
+		if s.Trunks[layer.Parent] {
 			selectors[name] = true
 		}
 	}
 	return sortedStackNames(selectors)
 }
 
-// Project the selected stack with its anchor as a root, regardless of the
-// anchor's relationship and landed status in an upstream stack.
+// Project the selected stack with its trunk as a root, regardless of the
+// trunk's relationship and landed status in an upstream stack.
 func (s *stackRepo) stack(member string) (stackTree, []string, error) {
-	anchor, first := member, ""
-	for parent := s.Layers[anchor].Parent; parent != ""; parent = s.Layers[anchor].Parent {
-		first, anchor = anchor, parent
-		if s.Bases[anchor] {
+	trunk, first := member, ""
+	for parent := s.Layers[trunk].Parent; parent != ""; parent = s.Layers[trunk].Parent {
+		first, trunk = trunk, parent
+		if s.Trunks[trunk] {
 			break
 		}
 	}
-	if !s.Bases[anchor] {
-		return nil, nil, fmt.Errorf("branch %q does not belong to a stack with a configured base", member)
+	if !s.Trunks[trunk] {
+		return nil, nil, fmt.Errorf("branch %q does not belong to a stack with a configured trunk", member)
 	}
 
-	children := s.Layers.children(anchor)
+	children := s.Layers.children(trunk)
 	if first != "" {
 		children = []string{first}
 	} else if len(children) > 1 {
-		return nil, nil, fmt.Errorf("branch %q anchors multiple stacks; select one of %s", anchor, strings.Join(children, ", "))
+		return nil, nil, fmt.Errorf("branch %q anchors multiple stacks; select one of %s", trunk, strings.Join(children, ", "))
 	}
 	if len(children) == 0 {
 		return nil, nil, fmt.Errorf("branch %q does not belong to a stack", member)
 	}
 
-	tree := stackTree{anchor: {}}
-	names := []string{anchor}
+	tree := stackTree{trunk: {}}
+	names := []string{trunk}
 	var visit func(string)
 	visit = func(name string) {
 		tree[name] = s.Layers[name]
 		names = append(names, name)
-		if !s.Bases[name] {
+		if !s.Trunks[name] {
 			for _, child := range s.Layers.children(name) {
 				visit(child)
 			}
@@ -299,18 +299,18 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 	if registered && layer.Parent != parent {
 		return fmt.Errorf("branch %q already belongs to a stack with a different relationship", child)
 	}
-	hasBase := false
+	hasTrunk := false
 	for name := parent; name != ""; name = s.Layers[name].Parent {
 		if name == child {
 			return fmt.Errorf("cycle involving %q", child)
 		}
-		hasBase = hasBase || s.Bases[name]
+		hasTrunk = hasTrunk || s.Trunks[name]
 	}
-	if !registered && !s.Bases[child] && len(s.Layers.children(child)) > 0 {
+	if !registered && !s.Trunks[child] && len(s.Layers.children(child)) > 0 {
 		return fmt.Errorf("branch %q already anchors a stack; adding a parent would join stacks", child)
 	}
-	if !hasBase {
-		return fmt.Errorf("branch %q does not belong to a stack; run tod stack base add %s to start a stack there", parent, stackArgument(parent))
+	if !hasTrunk {
+		return fmt.Errorf("branch %q does not belong to a stack; run tod stack trunk add %s to start a stack there", parent, stackArgument(parent))
 	}
 
 	local, err := localStackTips(s.dir)
@@ -326,8 +326,8 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 		}
 		dest = tree.destination(child)
 	}
-	base := local[dest]
-	if base == "" {
+	destTip := local[dest]
+	if destTip == "" {
 		return fmt.Errorf("restore missing parent branch %q first", dest)
 	}
 	tip := local[child]
@@ -338,12 +338,12 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 		// Repair a stale boundary only when a manual rebase establishes it.
 		_, boundaryErr := replayFork(s.dir, tree, child, tip)
 		if (boundaryErr == nil || errors.Is(boundaryErr, errStackBoundary)) && (boundaryErr != nil || layer.ForkParent != dest) {
-			onPath, err := firstParent(s.dir, base, tip)
+			onPath, err := firstParent(s.dir, destTip, tip)
 			if err != nil {
 				return err
 			}
 			if onPath {
-				layer.Fork, layer.ForkParent = base, dest
+				layer.Fork, layer.ForkParent = destTip, dest
 				boundaryErr = nil
 			}
 		}
@@ -351,9 +351,9 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 			return boundaryErr
 		}
 	case !registered:
-		fork := base
+		fork := destTip
 		if tip != "" {
-			fork, err = registrationFork(s.dir, child, dest, tip, base)
+			fork, err = registrationFork(s.dir, child, dest, tip, destTip)
 			if err != nil {
 				return err
 			}
@@ -377,7 +377,7 @@ func (s *stackRepo) register(child, parent string, out io.Writer) (err error) {
 		if paths := owners[child]; len(paths) > 0 {
 			return fmt.Errorf("branch %q has an unborn checkout in %s", child, strings.Join(paths, ", "))
 		}
-		tip = base
+		tip = destTip
 	}
 	checkout := other == "" && child != head
 	if checkout {
@@ -497,8 +497,8 @@ func (s *stackRepo) unstack(member string) error {
 	for _, layer := range names[1:] {
 		delete(s.Layers, layer)
 	}
-	if anchor := names[0]; s.Layers[anchor].Parent == "" {
-		delete(s.Layers, anchor)
+	if trunk := names[0]; s.Layers[trunk].Parent == "" {
+		delete(s.Layers, trunk)
 	}
 	return s.checkpoint()
 }
@@ -533,11 +533,11 @@ func (s *stackRepo) inferRemovedTip(name string, descendants []string) (string, 
 func discoverLanded(dir string, tree stackTree, names []string, tips map[string]string) error {
 	for _, name := range names {
 		layer := tree[name]
-		tip, base := tips[name], tips[tree.destination(name)]
-		if layer.Parent == "" || layer.Merged || tip == "" || tip == layer.Fork || base == "" {
+		tip, destTip := tips[name], tips[tree.destination(name)]
+		if layer.Parent == "" || layer.Merged || tip == "" || tip == layer.Fork || destTip == "" {
 			continue
 		}
-		landed, err := ancestor(dir, tip, base)
+		landed, err := ancestor(dir, tip, destTip)
 		if err != nil {
 			return err
 		}

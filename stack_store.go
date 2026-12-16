@@ -49,7 +49,7 @@ func (t stackTree) destination(name string) string {
 
 type stackState struct {
 	Layers stackTree       `json:"layers"`
-	Bases  map[string]bool `json:"bases,omitempty"`
+	Trunks map[string]bool `json:"trunks,omitempty"`
 	Run    *stackRun       `json:"rebase,omitempty"`
 }
 
@@ -91,8 +91,8 @@ func openStack(dir string, write bool) (*stackRepo, func(), error) {
 		close()
 		return nil, nil, err
 	}
-	if s.Bases == nil {
-		s.Bases = make(map[string]bool)
+	if s.Trunks == nil {
+		s.Trunks = make(map[string]bool)
 	}
 	return s, close, nil
 }

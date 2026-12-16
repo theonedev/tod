@@ -139,7 +139,7 @@ tod build get <ref>
 tod build get-log <ref>
 
 # Create and inspect a local branch stack
-tod stack base add main
+tod stack trunk add main
 tod stack add core --parent main
 tod stack add api --parent core
 tod stack view

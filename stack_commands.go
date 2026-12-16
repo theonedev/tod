@@ -31,24 +31,24 @@ func newStackCommand() *cobra.Command {
 		parent.AddCommand(cmd)
 		return cmd
 	}
-	base := &cobra.Command{
-		Use:   "base",
-		Short: "Manage stack boundaries",
+	trunk := &cobra.Command{
+		Use:   "trunk",
+		Short: "Manage trunk branches for local stacks",
 		Args:  cobra.NoArgs,
 		RunE:  func(cmd *cobra.Command, _ []string) error { return cmd.Help() },
 	}
-	group.AddCommand(base)
-	command(base, "list", "List configured bases", cobra.NoArgs, func(s *stackRepo, cmd *cobra.Command, _ []string) error {
-		for _, name := range sortedStackNames(s.Bases) {
+	group.AddCommand(trunk)
+	command(trunk, "list", "List configured trunks", cobra.NoArgs, func(s *stackRepo, cmd *cobra.Command, _ []string) error {
+		for _, name := range sortedStackNames(s.Trunks) {
 			fmt.Fprintln(cmd.OutOrStdout(), name)
 		}
 		return nil
 	})
-	command(base, "add <branch> [branch...]", "Add branches to the base set", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
-		return s.addBases(args)
+	command(trunk, "add <branch> [branch...]", "Mark local branches as trunks", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
+		return s.addTrunks(args)
 	})
-	command(base, "remove <branch> [branch...]", "Remove bases and forget their anchored stacks", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
-		return s.removeBases(args)
+	command(trunk, "remove <branch> [branch...]", "Unmark trunks and forget the stacks they anchor", cobra.MinimumNArgs(1), func(s *stackRepo, _ *cobra.Command, args []string) error {
+		return s.removeTrunks(args)
 	})
 	add := command(group, "add <branch>", "Start or extend a stack", cobra.ExactArgs(1), func(s *stackRepo, cmd *cobra.Command, args []string) error {
 		parent, _ := cmd.Flags().GetString("parent")

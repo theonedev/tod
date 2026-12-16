@@ -33,7 +33,7 @@ subcommands, and `--help` on any command for its arguments and flags.
   `tod build get-spec-schema` shows the build spec format. `tod build check-spec`
   validates the local spec and can upgrade it in place.
 - **Local branch stacks.** Use `tod stack list` or `view` to inspect branch
-  trees and rebase status. Use `base add` to register a base, `add` to extend
+  trees and rebase status. Use `trunk add` to register a trunk, `add` to extend
   a stack, `rebase` to restack it, and `remove` to drop a landed layer while
   keeping its branch. Stack commands work offline in a Git worktree and share
   metadata across linked worktrees.

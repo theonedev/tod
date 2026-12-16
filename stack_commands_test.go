@@ -74,7 +74,7 @@ func (f stackFixture) linked(name string) stackFixture {
 
 func (f stackFixture) start(branch string) {
 	f.t.Helper()
-	f.ok("base", "add", "main")
+	f.ok("trunk", "add", "main")
 	f.ok("add", branch, "--parent", "main")
 }
 
@@ -82,14 +82,14 @@ func TestStackRegistration(t *testing.T) {
 	f := newStackFixture(t)
 	f.fails(`unknown command "sync" for "tod stack"`, "sync")
 	f.fails(`unknown command "init" for "tod stack"`, "init", "api")
-	f.fails("tod stack base add main", "add", "api")
-	f.fails("missing", "base", "add", "main", "missing")
-	if got := f.ok("base", "list"); got != "" {
+	f.fails("tod stack trunk add main", "add", "api")
+	f.fails("missing", "trunk", "add", "main", "missing")
+	if got := f.ok("trunk", "list"); got != "" {
 		t.Fatal(got)
 	}
 	f.git("branch", "z-root")
-	f.ok("base", "add", "z-root", "main")
-	if got := f.ok("base", "list"); got != "main\nz-root\n" {
+	f.ok("trunk", "add", "z-root", "main")
+	if got := f.ok("trunk", "list"); got != "main\nz-root\n" {
 		t.Fatal(got)
 	}
 	f.ok("add", "core")
@@ -101,10 +101,10 @@ func TestStackRegistration(t *testing.T) {
 	if got := f.ok("list"); got != "  main\n    core\n      api\n      cli\n\n  z-root\n*   z-child\n" {
 		t.Fatal(got)
 	}
-	f.ok("base", "remove", "z-root")
+	f.ok("trunk", "remove", "z-root")
 	f.fails("does not belong to a stack", "view", "z-child")
-	f.fails("tod stack base add z-root", "add", "z-child", "--parent", "z-root")
-	f.ok("base", "add", "z-root")
+	f.fails("tod stack trunk add z-root", "add", "z-child", "--parent", "z-root")
+	f.ok("trunk", "add", "z-root")
 	f.ok("add", "z-child", "--parent", "z-root")
 	f.fails("different relationship", "add", "core", "--parent", "api")
 	f.fails("cycle", "add", "main", "--parent", "api")
@@ -127,7 +127,7 @@ func TestStackRegistration(t *testing.T) {
 	f.assert("refs/heads/z-child", "rev-parse", "--symbolic-full-name", "z-child")
 }
 
-func TestStackBaseBoundaries(t *testing.T) {
+func TestStackTrunkBoundaries(t *testing.T) {
 	f := newStackFixture(t)
 	f.start("core")
 	f.commit("core", "core work")
@@ -138,8 +138,8 @@ func TestStackBaseBoundaries(t *testing.T) {
 	f.ok("add", "cli", "--parent", "api")
 	cli := f.commit("cli", "cli work")
 	api := f.linked("api")
-	api.ok("base", "add", "api")
-	if got := f.ok("base", "list"); got != "api\nmain\n" {
+	api.ok("trunk", "add", "api")
+	if got := f.ok("trunk", "list"); got != "api\nmain\n" {
 		t.Fatal(got)
 	}
 	if got := f.ok("list"); got != "  api\n*   cli\n\n  main\n    core\n      api\n\n  api\n    web\n" {
@@ -164,7 +164,7 @@ func TestStackBaseBoundaries(t *testing.T) {
 	f.assert(cli, "rev-parse", "cli")
 
 	branches := f.git("show-ref", "--heads")
-	api.ok("base", "remove", "api")
+	api.ok("trunk", "remove", "api")
 	if got := f.ok("list"); got != "* main\n    core\n      api\n" {
 		t.Fatal(got)
 	}
@@ -177,17 +177,17 @@ func TestStackBaseBoundaries(t *testing.T) {
 	f.ok("add", "sibling", "--parent", "main")
 	f.git("switch", "main")
 	f.fails("select one of core, sibling", "rebase")
-	f.ok("base", "remove", "main")
+	f.ok("trunk", "remove", "main")
 	if got := f.ok("list"); got != "" {
 		t.Fatal(got)
 	}
 	f.fails("does not belong to a stack", "rebase")
-	f.fails("tod stack base add api", "add", "new", "--parent", "api")
+	f.fails("tod stack trunk add api", "add", "new", "--parent", "api")
 	f.assert("", "branch", "--list", "new")
 	f.assert("", "for-each-ref", "--format=%(refname)", "refs/tod/stack/objects/")
 }
 
-func TestStackRemoveBasesPreservesOtherBoundaries(t *testing.T) {
+func TestStackRemoveTrunksPreservesOtherBoundaries(t *testing.T) {
 	for _, test := range []struct {
 		name   string
 		remove []string
@@ -206,18 +206,18 @@ func TestStackRemoveBasesPreservesOtherBoundaries(t *testing.T) {
 			f.ok("add", "page")
 			f.ok("add", "cli", "--parent", "api")
 			f.ok("add", "sibling", "--parent", "main")
-			f.ok("base", "add", "api", "web")
+			f.ok("trunk", "add", "api", "web")
 			f.git("switch", "main")
 			branches := f.git("show-ref", "--heads")
-			f.ok(append([]string{"base", "remove"}, test.remove...)...)
+			f.ok(append([]string{"trunk", "remove"}, test.remove...)...)
 			if got := f.ok("list"); got != test.stacks {
 				t.Fatal(got)
 			}
 			f.assert(branches, "show-ref", "--heads")
 			f.assert("main", "branch", "--show-current")
 			f.ok("rebase", "page")
-			f.ok(append([]string{"base", "remove"}, test.remove...)...)
-			f.ok("base", "remove", "missing")
+			f.ok(append([]string{"trunk", "remove"}, test.remove...)...)
+			f.ok("trunk", "remove", "missing")
 			if got := f.ok("list"); got != test.stacks {
 				t.Fatal(got)
 			}
@@ -225,16 +225,16 @@ func TestStackRemoveBasesPreservesOtherBoundaries(t *testing.T) {
 	}
 }
 
-func TestStackRequiresBaseForRecordedRelationships(t *testing.T) {
+func TestStackRequiresTrunkForRecordedRelationships(t *testing.T) {
 	f := newStackFixture(t)
 	f.start("core")
 	f.ok("add", "api")
-	// Older versions kept the parent links when removing a base.
+	// Older versions kept the parent links when removing a trunk.
 	s, close, err := openStack(f.dir, true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	delete(s.Bases, "main")
+	delete(s.Trunks, "main")
 	err = s.save()
 	close()
 	if err != nil {
@@ -244,19 +244,19 @@ func TestStackRequiresBaseForRecordedRelationships(t *testing.T) {
 		t.Fatal(got)
 	}
 	for _, parent := range []string{"main", "core", "api"} {
-		f.fails("configured base", "view", parent)
-		f.fails("configured base", "rebase", parent)
-		f.fails("tod stack base add "+parent, "add", "new", "--parent", parent)
+		f.fails("configured trunk", "view", parent)
+		f.fails("configured trunk", "rebase", parent)
+		f.fails("tod stack trunk add "+parent, "add", "new", "--parent", parent)
 	}
-	f.fails("tod stack base add core", "add", "api")
+	f.fails("tod stack trunk add core", "add", "api")
 	f.assert("", "branch", "--list", "new")
-	f.ok("base", "add", "main")
+	f.ok("trunk", "add", "main")
 	if got := f.ok("list"); got != "  main\n    core\n*     api\n" {
 		t.Fatal(got)
 	}
 }
 
-func TestStackDetachBaseLayer(t *testing.T) {
+func TestStackDetachTrunkLayer(t *testing.T) {
 	for _, command := range []string{"remove", "unstack"} {
 		t.Run(command, func(t *testing.T) {
 			f := newStackFixture(t)
@@ -264,7 +264,7 @@ func TestStackDetachBaseLayer(t *testing.T) {
 			api := f.commit("api", "api work")
 			f.ok("add", "web")
 			web := f.commit("web", "web work")
-			f.ok("base", "add", "api")
+			f.ok("trunk", "add", "api")
 			f.git("switch", "main")
 			f.git("merge", "--no-ff", "-m", "land api", "api")
 			f.ok("rebase")
@@ -277,7 +277,7 @@ func TestStackDetachBaseLayer(t *testing.T) {
 			if got := f.ok("list"); got != "  api\n    web\n" {
 				t.Fatal(got)
 			}
-			if got := f.ok("base", "list"); got != "api\nmain\n" {
+			if got := f.ok("trunk", "list"); got != "api\nmain\n" {
 				t.Fatal(got)
 			}
 			f.ok("rebase", "api")
@@ -288,7 +288,7 @@ func TestStackDetachBaseLayer(t *testing.T) {
 
 func TestStackRegistrationPreservesWorktrees(t *testing.T) {
 	f := newStackFixture(t)
-	f.ok("base", "add", "main")
+	f.ok("trunk", "add", "main")
 	f.git("branch", "child")
 	other := f.linked("child")
 	writeTestFile(t, filepath.Join(other.dir, "base"), "other edit")
@@ -316,7 +316,7 @@ func TestStackRegistrationChecksCheckoutBeforeCreatingRefs(t *testing.T) {
 	f.git("add", "-f", "collision.ignored")
 	f.git("commit", "-m", "track ignored file")
 	f.git("checkout", "main")
-	f.ok("base", "add", "target")
+	f.ok("trunk", "add", "target")
 	writeTestFile(t, filepath.Join(f.dir, "collision.ignored"), "mine")
 	f.fails("collision.ignored", "add", "new", "--parent", "target")
 	f.assert("", "branch", "--list", "new")
@@ -456,11 +456,11 @@ func TestStackRebaseRecovery(t *testing.T) {
 				t.Fatal("previous step did not run")
 			}
 			f.ok("list")
-			b.ok("base", "list")
+			b.ok("trunk", "list")
 			b.ok("view", "b")
 			f.fails("in progress", "unstack", "a")
-			f.fails("in progress", "base", "add", "a")
-			b.fails("in progress", "base", "remove", "main")
+			f.fails("in progress", "trunk", "add", "a")
+			b.fails("in progress", "trunk", "remove", "main")
 			if mode == "continue" {
 				writeTestFile(t, filepath.Join(b.dir, "base"), "resolved\n")
 				b.git("add", "base")
@@ -788,7 +788,7 @@ func TestStackRegistrationRejectsSideParent(t *testing.T) {
 	f.git("switch", "-c", "child", "main")
 	f.commit("child", "work")
 	f.git("merge", "--no-ff", "-m", "merge parent", "parent")
-	f.ok("base", "add", "parent")
+	f.ok("trunk", "add", "parent")
 	err := f.fails("uncertain replay boundary", "add", "child", "--parent", "parent")
 	for _, part := range []string{"parent", "child", "keeping only", "--parent parent"} {
 		if !strings.Contains(err, part) {
@@ -802,14 +802,14 @@ func TestStackRegistrationRejectsSideParent(t *testing.T) {
 
 func TestStackRegistrationPreservesMatchingStagedChange(t *testing.T) {
 	f := newStackFixture(t)
-	f.git("switch", "-c", "base2")
+	f.git("switch", "-c", "trunk2")
 	f.commit("base", "updated")
 	f.git("switch", "main")
 	writeTestFile(t, filepath.Join(f.dir, "base"), "updated")
 	f.git("add", "base")
 	before := f.git("diff", "--cached")
-	f.ok("base", "add", "base2")
-	f.fails("staged path", "add", "new", "--parent", "base2")
+	f.ok("trunk", "add", "trunk2")
+	f.fails("staged path", "add", "new", "--parent", "trunk2")
 	f.assert(before, "diff", "--cached")
 	f.assert("", "branch", "--list", "new")
 }

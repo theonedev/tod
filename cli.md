@@ -246,10 +246,10 @@ Manage local branch stacks without a OneDev login. Each command accepts
 
 | Command | Behavior |
 | --- | --- |
-| `base list` | List configured bases. |
-| `base add <branch> [branch...]` | Mark local branches as boundaries and split the stacks at those branches. |
-| `base remove <branch> [branch...]` | Remove bases and forget the stacks anchored there, keeping the local branches. |
-| `add <branch> [--parent <branch>]` | Start a stack under a configured base, extend a stack, or repair a recorded fork after a manual rebase. New branches start at the parent tip. |
+| `trunk list` | List configured trunks. |
+| `trunk add <branch> [branch...]` | Mark local branches as trunks and split the stacks at those branches. |
+| `trunk remove <branch> [branch...]` | Unmark trunks and forget the stacks they anchor. Keep the local branches. |
+| `add <branch> [--parent <branch>]` | Start a stack under a configured trunk, extend a stack, or repair a recorded fork after a manual rebase. New branches start at the parent tip. |
 | `list` | Show every stack as a separate tree with rebase status. |
 | `view [branch]` | Show the selected stack and its rebase status. `show` is an alias for `view`. |
 | `rebase [branch]` | Restack the selected stack. `--upstack` selects the branch and its descendants within the stack. `--downstack` selects the branch and its ancestors within the stack. Both flags together select only the branch. Alias `restack`. |
@@ -257,9 +257,9 @@ Manage local branch stacks without a OneDev login. Each command accepts
 | `remove <branch>` | Remove a landed layer from the stack and reconnect its children. Keep the local Git branch. |
 | `unstack [branch]` | Forget the selected stack and keep its local branches. |
 
-Run `tod stack base add main`, `tod stack add core --parent main`, and
+Run `tod stack trunk add main`, `tod stack add core --parent main`, and
 `tod stack add api --parent core` to register `main → core → api`. Running
-`tod stack base add api` makes `api` a boundary. A later
+`tod stack trunk add api` marks `api` as a trunk. A later
 `tod stack add web --parent api` starts the independent stack `api → web`.
 Use `tod stack rebase core` for the upstream stack and `tod stack rebase web`
 for the downstream stack. Each checked-out branch is updated in its own worktree.
@@ -268,10 +268,10 @@ After squash-merging `core` into `main`, run `tod stack remove core` and
 Native Git replay linearizes merged side branches, so review changes that
 were made while resolving a merge.
 
-Every stack must reach a configured base. With `main → core → api` and
-`api → web` registered, running `tod stack base remove api` forgets the
+Every stack must reach a configured trunk. With `main → core → api` and
+`api → web` registered, running `tod stack trunk remove api` forgets the
 `api → web` relationship, leaving `main → core → api` as a stack.
-Removal stops at other configured bases, which continue to anchor their own stacks.
+Removal stops at other configured trunks, which continue to anchor their own stacks.
 
 ## `tod code-comment`
 
