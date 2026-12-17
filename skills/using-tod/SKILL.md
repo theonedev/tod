@@ -102,13 +102,12 @@ when optional text is absent.
 | --- | --- |
 | `--description-file <path>` | `issue create`, `issue edit`, `pr create`, `pr edit` |
 | `--comment-file <path>` | `issue change-state`, `issue log-work`, `pr discard` |
-| `--note-file <path>` | `code-comment resolve`, `code-comment unresolve` |
 | `--summary-file <path>` | `pr approve`, `pr request-changes` |
 | `--file <path>` | `issue add-comment`, `issue edit-comment`, `pr add-comment`, `pr edit-comment`, `pr add-code-comment`, `code-comment add-reply` |
 
 To upload an attachment, pass `--attach <path>` once per attachment. Issue and
 PR descriptions, general comments and their edits, PR code comments and replies,
-resolve/unresolve notes, and review summaries support attachments.
+and review summaries support attachments.
 To choose where an attachment appears, use `[label](attachment:path)` or
 `![alt](attachment:path)` with the exact flag path. Wrap destinations containing
 spaces in angle brackets. Unreferenced uploads are appended in flag order.

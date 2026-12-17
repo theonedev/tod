@@ -51,8 +51,6 @@ func TestMarkdownCommandInput(t *testing.T) {
 		{"PR changes", prRequestChangesCmd, []string{"71"}, "summary", "summary-file", "request-changes-on-pull-request"},
 		{"PR discard", prDiscardCmd, []string{"TOD-17"}, "comment", "comment-file", "discard-pull-request"},
 		{"code reply", codeCommentAddReplyCmd, []string{"17"}, "", "file", "add-code-comment-reply"},
-		{"code resolve", codeCommentResolveCmd, []string{"17"}, "note", "note-file", "resolve-code-comment"},
-		{"code unresolve", codeCommentUnresolveCmd, []string{"17"}, "note", "note-file", "unresolve-code-comment"},
 	}
 	for _, command := range commands {
 		t.Run(command.name, func(t *testing.T) {

@@ -16,7 +16,7 @@ reviews, merges, and discards return only `id`, `number`, `reference`, and
 `link`. Creating an issue/PR comment, code comment, reply, or work log returns
 only `id` and `link`, since these records have no number or reference of their
 own. Resolving or unresolving a code comment also returns its `id` and `link`.
-Descriptions, comment text, notes, and other entity fields are not echoed.
+Descriptions, comment text, and other entity fields are not echoed.
 
 Build submission and cancellation responses likewise contain only `id`, `number`,
 `reference`, and `link`. `tod build run` streams build logs and the final status.
@@ -112,7 +112,7 @@ Commands that take a `<ref>`/`<source ref>`/`<target ref>` argument accept
 `myproject#123`, `PROJ-123`). The subcommand (`issue`, `pr`, or `build`)
 determines the entity type.
 
-### Markdown descriptions, comments, notes, and review summaries
+### Markdown descriptions, comments, and review summaries
 
 Use the matching file-input flag with a path to read Markdown from a file, or
 with `-` to read stdin (for example, `--description-file -`):
@@ -121,7 +121,6 @@ with `-` to read stdin (for example, `--description-file -`):
 |---------|--------------|-----------------|----------|
 | Description | `--description` | `--description-file` | `issue create`, `issue edit`, `pr create`, `pr edit` |
 | Comment | `--comment` | `--comment-file` | `issue change-state`, `issue log-work`, `pr discard` |
-| Note | `--note` | `--note-file` | `code-comment resolve`, `code-comment unresolve` |
 | Review summary | `--summary` | `--summary-file` | `pr approve`, `pr request-changes` |
 | Comment or reply | `<content>` argument | `--file` | `issue add-comment`, `issue edit-comment`, `pr add-comment`, `pr edit-comment`, `pr add-code-comment`, `code-comment add-reply` |
 
@@ -131,11 +130,11 @@ For `pr add-code-comment`, `--on-file <path>` selects the source file being
 commented on.
 
 File/stdin input replaces the inline `<content>` argument or the corresponding
-`--description`, `--comment`, `--note`, or `--summary` flag; supplying both is an
-error, even if the inline value is empty. Commands that add a comment or reply
-accept attachments alone or nonblank content from either source. Descriptions, comments, notes, and
-summaries on other operations remain optional. An inline `-` is still literal
-text; stdin is read only when `-` is passed to the matching file-input flag.
+`--description`, `--comment`, or `--summary` flag. Supplying both is an error,
+even if the inline value is empty. Commands that add a comment or reply accept
+attachments alone or nonblank content from either source. Descriptions, comments,
+and summaries on other operations remain optional. An inline `-` is still literal
+text. The CLI reads stdin only when you pass `-` to the matching file-input flag.
 
 Content is sent unchanged, including line endings, indentation, and trailing
 newlines. Relative input file paths are resolved from the process's current
@@ -154,9 +153,7 @@ tod pr approve 71 --summary-file review.md
 tod pr request-changes 71 --summary-file review.md
 tod pr discard 42 --comment-file reason.md
 tod pr add-code-comment 42 --on-file src/main.go --from-line 10 --file review.md
-tod code-comment add-reply 123 --file reply.md
-tod code-comment resolve 123 --note-file resolution.md
-tod code-comment unresolve 123 --note-file - <<'MARKDOWN'
+tod code-comment add-reply 123 --file - <<'MARKDOWN'
 The example still expands `$HOME` and `$(command)`.
 
 Please preserve this text literally.
@@ -166,15 +163,15 @@ MARKDOWN
 ### Attachments
 
 Use repeatable `--attach <path>` with issue and PR creation, description edits,
-general comment creation and edits, PR code comments and replies, code comment
-resolution notes, and PR approval or request-changes summaries.
+general comment creation and edits, PR code comments and replies, and PR
+approval or request-changes summaries.
 The path is relative to the current directory or absolute, just like `--file`.
 
 ```bash
 tod issue create 'Login fails' --description 'See ![Login form](attachment:screenshot.png).' --attach screenshot.png
 tod pr add-code-comment 42 --on-file app.go --from-line 12 --file review.md --attach trace.log
 tod issue edit-comment 17 --attach 'console output.txt'
-tod code-comment resolve 123 --note-file resolution.md --attach screenshot.png
+tod code-comment add-reply 123 --file reply.md --attach screenshot.png
 tod pr request-changes 71 --summary-file review.md --attach test-results.txt
 ```
 
@@ -275,6 +272,9 @@ Removal stops at other configured trunks, which continue to anchor their own sta
 
 ## `tod code-comment`
 
+Resolving or reopening a thread changes its status only. Use `add-reply` for
+messages and attachments.
+
 Code comment IDs are returned by `tod pr get-code-comments <pr-reference>` (the
 `id` field on each entry). These commands use that ID directly and do not
 require a repository.
@@ -282,8 +282,8 @@ require a repository.
 | Command | Description |
 |---------|-------------|
 | `tod code-comment add-reply <comment-id> [content]` | Add a Markdown reply inline or with `--file` (use `-` for stdin). |
-| `tod code-comment resolve <comment-id>` | Mark a code comment as resolved. Flags: `--note` (Markdown) or `--note-file` (use `-` for stdin). |
-| `tod code-comment unresolve <comment-id>` | Mark a code comment as unresolved. Flags: `--note` (Markdown) or `--note-file` (use `-` for stdin). |
+| `tod code-comment resolve <comment-id>` | Mark a code comment as resolved. |
+| `tod code-comment unresolve <comment-id>` | Mark a code comment as unresolved. |
 
 ## `tod build`
 

@@ -53,19 +53,19 @@ actions, report that there is nothing to submit.
 | General PR feedback | `tod pr add-comment <pr> [--file <markdown>]` |
 | Create an inline code comment | `tod pr add-code-comment <pr> --on-file <source-path> --from-line <line> [--to-line <line>] [--file <markdown>]` |
 | Reply to an inline code comment | `tod code-comment add-reply <id> [--file <markdown>]` |
-| Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>`, with `--note-file <markdown>` when there is a note |
+| Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>` |
 | Formal review outcome | `tod pr approve <update-id>` or `tod pr request-changes <update-id>`, with `--summary-file <file>` when there is a summary. Pass the `latestUpdateId` saved with the review action. If the server rejects it as stale, review the new update before submitting a decision for it. |
 
-For any action above with attachments, pass one `--attach <path>` per
-attachment in the order listed for that action.
+Resolve and unresolve take only the comment ID. Submit any explanation or
+attachments as a separate reply. For actions with attachments, pass one
+`--attach <path>` per attachment in the order listed for that action.
 
-OneDev posts resolve and unresolve notes as replies and formal review summaries
-as PR comments. When a separate draft duplicates that text and its attachments,
-post the feedback once with the status change or review. If the feedback was
-already posted, submit just the status change or review.
+OneDev posts formal review summaries as PR comments. When a separate draft
+duplicates the summary and its attachments, post the feedback once with the
+review. If the feedback was already posted, submit just the review.
 
 Pass exact Markdown via temporary files outside the checkout. For stdin,
-use a quoted heredoc with `--file -`, `--note-file -`, or `--summary-file -`.
+use a quoted heredoc with `--file -` or `--summary-file -`.
 Use OneDev references such as `PR #42`,
 `issue team/app#7`, and `build APP-9`. Shell-quote commit messages so the
 shell preserves them literally.

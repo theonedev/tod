@@ -41,8 +41,6 @@ func TestAttachmentCommands(t *testing.T) {
 		{prEditCommentCmd, "edit-pull-request-comment", []string{"3"}, "--file"},
 		{prAddCodeCommentCmd, "add-pull-request-code-comment", []string{"app#2", "--on-file", "app.go", "--from-line", "12"}, "--file"},
 		{codeCommentAddReplyCmd, "add-code-comment-reply", []string{"3"}, "--file"},
-		{codeCommentResolveCmd, "resolve-code-comment", []string{"3"}, "--note-file"},
-		{codeCommentUnresolveCmd, "unresolve-code-comment", []string{"3"}, "--note-file"},
 		{prApproveCmd, "approve-pull-request", []string{"71"}, "--summary-file"},
 		{prRequestChangesCmd, "request-changes-on-pull-request", []string{"71"}, "--summary-file"},
 	} {

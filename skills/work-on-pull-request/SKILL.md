@@ -52,10 +52,9 @@ or context line is visible on the right side of the patch. Put findings
 outside the patch in overall feedback with paths and line numbers where
 possible.
 
-For existing code threads you started as a reviewer, first assess whether
-their resolution status should change. If so, save a resolve/unresolve action
-with an explanatory note. If the status should stay the same, save a standalone
-reply only when you have new information.
+For existing code threads you started as a reviewer, assess whether their
+status should change. Save a resolve or unresolve action when appropriate.
+Save a separate reply only when you have new information.
 
 As a reviewer, do not reply to or modify code threads started by other users
 unless asked to do so.
@@ -121,17 +120,14 @@ list in the session. Preserve each action’s exact Markdown, parameters, and
 attachment paths in upload order.
 
 - PR comment, or code comment with file and line range.
-- Code-thread reply, resolve, or unresolve with comment ID and any note.
+- Code-thread reply with the comment ID and any text or attachments.
+- Resolve or unresolve with the comment ID only.
 - Approve or request changes with the recorded `latestUpdateId` and any review summary.
 - Merge, with the reviewed head for an automatic merge.
 
 Base code-comment resolution changes on the current code and discussion:
 save a resolve action for an addressed finding, or an unresolve action for a
 resolved concern that remains unaddressed or has resurfaced.
-
-When resolving or reopening a thread, put the explanation in the status change
-note. OneDev posts that note as a reply. Use a standalone reply when the thread
-status stays the same.
 
 Omit comment and reply drafts with neither text nor attachments. Use OneDev
 references such as `PR #42`, `issue team/app#7`, and `build APP-9`. For

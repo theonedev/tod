@@ -39,50 +39,31 @@ var codeCommentAddReplyCmd = &cobra.Command{
 
 var codeCommentResolveCmd = &cobra.Command{
 	Use:   "resolve <comment-id>",
-	Short: "Mark a unresolved code comment as resolved",
+	Short: "Mark a code comment as resolved",
 	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		commentId, err := parseCommentId(args[0])
-		if err != nil {
-			return err
-		}
-		note, err := readMarkdownFlag(cmd, "note")
-		if err != nil {
-			return err
-		}
-		body, err := postComment(cmd, "resolve-code-comment", url.Values{
-			"commentId": {commentId},
-		}, note)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
-	},
+	RunE:  changeCodeCommentStatus,
 }
 
 var codeCommentUnresolveCmd = &cobra.Command{
 	Use:   "unresolve <comment-id>",
-	Short: "Mark a resolved code comment as unresolved",
+	Short: "Mark a code comment as unresolved",
 	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		commentId, err := parseCommentId(args[0])
-		if err != nil {
-			return err
-		}
-		note, err := readMarkdownFlag(cmd, "note")
-		if err != nil {
-			return err
-		}
-		body, err := postComment(cmd, "unresolve-code-comment", url.Values{
-			"commentId": {commentId},
-		}, note)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
-	},
+	RunE:  changeCodeCommentStatus,
+}
+
+func changeCodeCommentStatus(cmd *cobra.Command, args []string) error {
+	commentId, err := parseCommentId(args[0])
+	if err != nil {
+		return err
+	}
+	body, err := apiPostBytes(cmd.Name()+"-code-comment", url.Values{
+		"commentId": {commentId},
+	})
+	if err != nil {
+		return err
+	}
+	emit(body)
+	return nil
 }
 
 func parseCommentId(raw string) (string, error) {
@@ -93,12 +74,8 @@ func parseCommentId(raw string) (string, error) {
 }
 
 func initCodeCommentCommands() {
-	addAttachmentFlag(codeCommentAddReplyCmd, codeCommentResolveCmd, codeCommentUnresolveCmd)
+	addAttachmentFlag(codeCommentAddReplyCmd)
 	codeCommentAddReplyCmd.Flags().String("file", "", "Read the Markdown reply from a file (use - for stdin) instead of <content>")
-	codeCommentResolveCmd.Flags().String("note", "", "Optional Markdown note explaining the resolution")
-	codeCommentResolveCmd.Flags().String("note-file", "", "Read the Markdown note from a file (use - for stdin); cannot be combined with --note")
-	codeCommentUnresolveCmd.Flags().String("note", "", "Optional Markdown note explaining why the comment is unresolved")
-	codeCommentUnresolveCmd.Flags().String("note-file", "", "Read the Markdown note from a file (use - for stdin); cannot be combined with --note")
 
 	codeCommentCmd.AddCommand(
 		codeCommentAddReplyCmd,
