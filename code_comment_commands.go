@@ -10,7 +10,25 @@ import (
 
 var codeCommentCmd = &cobra.Command{
 	Use:   "code-comment",
-	Short: "Interact with OneDev code comments (use 'tod pr get-code-comments <pr-reference>' to discover comment IDs)",
+	Short: "Read and respond to standalone and pull request code comments",
+}
+
+var codeCommentGetCmd = &cobra.Command{
+	Use:   "get <comment-id>",
+	Short: "Get a published code comment with its file location, commit, comparison and replies",
+	Args:  cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		commentId, err := parseCommentId(args[0])
+		if err != nil {
+			return err
+		}
+		body, err := apiGetBytes("get-code-comment", url.Values{"commentId": {commentId}})
+		if err != nil {
+			return err
+		}
+		emit(body)
+		return nil
+	},
 }
 
 var codeCommentAddReplyCmd = &cobra.Command{
@@ -78,6 +96,7 @@ func initCodeCommentCommands() {
 	codeCommentAddReplyCmd.Flags().String("file", "", "Read the Markdown reply from a file (use - for stdin) instead of <content>")
 
 	codeCommentCmd.AddCommand(
+		codeCommentGetCmd,
 		codeCommentAddReplyCmd,
 		codeCommentResolveCmd,
 		codeCommentUnresolveCmd,

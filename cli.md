@@ -24,6 +24,15 @@ Build submission and cancellation responses likewise contain only `id`, `number`
 Use the corresponding `get`, `get-comments`, or `get-code-comments` command
 when you need full details.
 
+## Comment authors
+
+For an AI user, `tod issue get-comments`, `tod pr get-comments`,
+`tod pr get-code-comments` and `tod code-comment get` include a boolean
+`authorEntitledToAi` on each comment and each published reply. It reports
+whether the author is entitled to interact with the calling AI at read time.
+For issue mail posted by the system on behalf of an external sender, the
+project's entitlement applies. OneDev omits the field for non-AI callers.
+
 ## List pagination
 
 `tod issue list`, `tod pr list`, and `tod build list` return up to `--count`
@@ -275,12 +284,13 @@ Removal stops at other configured trunks, which continue to anchor their own sta
 Resolving or reopening a thread changes its status only. Use `add-reply` for
 messages and attachments.
 
-Code comment IDs are returned by `tod pr get-code-comments <pr-reference>` (the
-`id` field on each entry). These commands use that ID directly and do not
-require a repository.
+Use the numeric thread ID from a standalone code comment task or the `id`
+returned by `tod pr get-code-comments <pr-reference>`. These commands work
+without a checkout. Reply IDs identify individual messages within a thread.
 
 | Command | Description |
 |---------|-------------|
+| `tod code-comment get <comment-id>` | Read a published thread, including project, link, content, author, resolution status and published replies with IDs. The one-based file range refers to `commitHash`. Compare `oldCommitHash` and `newCommitHash` for diff context. |
 | `tod code-comment add-reply <comment-id> [content]` | Add a Markdown reply inline or with `--file` (use `-` for stdin). |
 | `tod code-comment resolve <comment-id>` | Mark a code comment as resolved. |
 | `tod code-comment unresolve <comment-id>` | Mark a code comment as unresolved. |

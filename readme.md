@@ -173,7 +173,7 @@ See [cli.md](cli.md) for the full command reference.
 
 ## Agent skills
 
-TOD ships eight tool-agnostic `SKILL.md` files under [`skills/`](skills/) that
+TOD ships ten tool-agnostic `SKILL.md` files under [`skills/`](skills/) that
 teach AI agents how to drive common OneDev workflows through the CLI:
 
 - `using-tod` — perform general OneDev queries and actions
@@ -185,6 +185,8 @@ teach AI agents how to drive common OneDev workflows through the CLI:
 - `work-on-issue` — check out and implement issue work
 - `submit-issue-work` — submit issue code changes and/or saved comments,
   updating or creating a pull request when submitting code
+- `work-on-code-comment` — investigate a standalone code comment and prepare a reply or fix
+- `submit-code-comment-work` — post replies and publish requested changes or PRs
 - `work-on-pull-request` — review a pull request or implement follow-up work
 - `submit-pull-request-work` — submit code changes and/or saved discussion,
   review, and merge actions for an existing pull request

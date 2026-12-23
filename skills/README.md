@@ -1,6 +1,6 @@
 # TOD Agent Skills
 
-This directory ships eight agent-agnostic skills that teach an AI assistant how
+This directory ships ten agent-agnostic skills that teach an AI assistant how
 to drive common OneDev workflows through the `tod` CLI. Each skill is a
 self-contained folder with a `SKILL.md` file using the standard
 frontmatter-plus-markdown layout supported by Claude Code, Cursor, and any
@@ -16,6 +16,8 @@ other agent that consumes `SKILL.md` files.
 | [generate-commit-message](generate-commit-message/SKILL.md) | Compose a commit message that satisfies OneDev requirements. |
 | [work-on-issue](work-on-issue/SKILL.md) | Check out and implement work for an issue. |
 | [submit-issue-work](submit-issue-work/SKILL.md) | Submit issue code changes and/or saved comments; update or create a PR when submitting code. |
+| [work-on-code-comment](work-on-code-comment/SKILL.md) | Investigate a standalone code discussion and prepare a response or requested fix. |
+| [submit-code-comment-work](submit-code-comment-work/SKILL.md) | Reply to the thread and publish requested code changes or a PR. |
 | [work-on-pull-request](work-on-pull-request/SKILL.md) | Review a pull request or implement follow-up work. |
 | [submit-pull-request-work](submit-pull-request-work/SKILL.md) | Submit code changes and/or saved discussion, review, and merge actions for an existing PR. |
 
