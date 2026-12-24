@@ -18,14 +18,18 @@ subcommands, and `--help` on any command for its arguments and flags.
   change the state of an issue, log work, or create and check out its branch.
   Run `tod issue get-valid-fields --project <project>` for allowed values and
   fields required on creation, and `tod issue get-valid-links` for link names.
-- **Pull requests.** Use `tod pr get-patch`, `get-builds`, `get-comments`, and
-  `get-code-comments` to inspect changes, CI, and discussion. Use `tod pr` to
+- **Pull requests.** Use `tod pr get`, `get-builds`, `get-comments`, and
+  `get-code-comments` to inspect PR details, CI, and discussion. Use `tod pr` to
   create or edit a PR, check it out, add general or line-anchored comments,
   submit a review decision, merge, or discard it. Use
   `tod pr get-title-and-description-requirement` and
   `tod pr get-commit-message-requirement` for the proposed PR's rules.
 - **Code comments.** Use `tod code-comment get <id>` to read the discussion
-  and anchored revision. Use the thread ID from a standalone task or
+  and anchored revision. Both this command and `tod pr get-code-comments`
+  report `filePath` and the one-based, inclusive range from `fromLineNumber`
+  to `toLineNumber` at the original `commitHash`. If the PR head differs,
+  compare the original code with the head before acting on the comment.
+  Use the thread ID from a standalone task or
   `tod pr get-code-comments` for `add-reply`, `resolve`, and `unresolve`.
 - **CI builds.** Use `tod build get-log`, `get-changes-since-success`, and the
   report commands to investigate a build. Choose `--branch`, `--tag`, or
@@ -84,10 +88,17 @@ subcommands, and `--help` on any command for its arguments and flags.
 
 ## PR reviews
 
-Record `latestUpdateId` alongside `headCommitHash` from `tod pr get <pr>`
-when starting a review. Submit the decision with `tod pr approve <update-id>`
-or `tod pr request-changes <update-id>` using that saved ID. If the ID is stale, review the newer update
-before submitting a decision for it.
+Record `latestUpdateId`, `baseCommitHash`, `headCommitHash` and any
+`reviewExclusions` from one `tod pr get <pr>` response. Fetch missing
+commits from the target project. Use `git diff` to compare `baseCommitHash`
+directly with `headCommitHash`. Apply `reviewExclusions` before reading
+the patch. Skip paths matching its repository-relative Ant `patterns`
+unless they match an entry in `exceptions`. Skip a rename if either path
+is excluded.
+
+Submit the decision with `tod pr approve <update-id>` or
+`tod pr request-changes <update-id>` using the saved ID. If the ID is stale,
+review the newer update before submitting a decision for it.
 
 ## Build reports
 

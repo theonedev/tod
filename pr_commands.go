@@ -39,8 +39,11 @@ var prListCmd = &cobra.Command{
 
 var prGetCmd = &cobra.Command{
 	Use:   "get <pr-reference>",
-	Short: "Get detail information of a single pull request except comments and code comments",
-	Args:  cobra.ExactArgs(1),
+	Short: "Get pull request details, including the comparison base, head and review exclusions",
+	Long: `Get pull request details without comments. For a local review, compare baseCommitHash
+directly with headCommitHash. When reviewExclusions is present, skip paths matching
+its Ant patterns unless they also match an exception. Check both paths of a rename.`,
+	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		currentProject, err := currentProjectFor(cmd)
 		if err != nil {
@@ -74,9 +77,11 @@ var prGetCommentsCmd = &cobra.Command{
 }
 
 var prGetCodeCommentsCmd = &cobra.Command{
-	Use: "get-code-comments <pr-reference>",
-	Short: "Get line-anchored code comments on the pull request in json format. " +
-		"Each item includes id, filePath, startLine, endLine (1-based on the PR head), user, date, content, resolved, and replies.",
+	Use:   "get-code-comments <pr-reference>",
+	Short: "List pull request code comments at their original commits in JSON",
+	Long: `List pull request code comments and replies in JSON.
+Each comment includes id, commitHash, filePath, fromLineNumber, toLineNumber, user, date, content, resolved, and replies.
+The one-based, inclusive line range refers to filePath at commitHash, which may differ from the PR head.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		currentProject, err := currentProjectFor(cmd)
@@ -102,41 +107,6 @@ var prGetBuildsCmd = &cobra.Command{
 			return err
 		}
 		body, err := getEntityData("get-pull-request-builds", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
-	},
-}
-
-var prGetPatchCmd = &cobra.Command{
-	Use:   "get-patch <pr-reference>",
-	Short: "Get pull request patch",
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		forCodeReview, _ := cmd.Flags().GetBool("for-code-review")
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		info, err := getPullRequestPatchInfo(args[0], currentProject)
-		if err != nil {
-			return err
-		}
-
-		projectId, _ := info["projectId"].(string)
-		oldCommit, _ := info["oldCommitHash"].(string)
-		newCommit, _ := info["newCommitHash"].(string)
-
-		patchURL := config.ServerUrl + "/~downloads/projects/" + projectId + "/patch?" + url.Values{
-			"old-commit":      {oldCommit},
-			"new-commit":      {newCommit},
-			"for-code-review": {fmt.Sprintf("%t", forCodeReview)},
-		}.Encode()
-
-		body, err := apiGetAbsolute(patchURL)
 		if err != nil {
 			return err
 		}
@@ -386,9 +356,9 @@ var prAddCommentCmd = &cobra.Command{
 
 var prAddCodeCommentCmd = &cobra.Command{
 	Use:   "add-code-comment <pr-reference> [content]",
-	Short: "Add a Markdown code comment to pull request patch",
-	Long: `Add a Markdown code comment to a line range of a file in the pull request patch.
-The line range must be visible in right side (added lines or equal lines inside context) of the pull request patch.`,
+	Short: "Add a Markdown code comment to a pull request",
+	Long: `Add a Markdown comment to a line range in a text file at the pull request head.
+The file and lines can be unchanged.`,
 	Args: markdownContentArgs("file"),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		filePath, _ := cmd.Flags().GetString("on-file")
@@ -612,7 +582,6 @@ func initPullRequestCommands() {
 	prListCmd.Flags().Int("offset", 0, "start position for the query (optional, defaults to 0)")
 	prListCmd.Flags().Int("count", DefaultQueryCount, fmt.Sprintf("number of pull requests to return (optional, defaults to %d, max %d)", DefaultQueryCount, MaxQueryCount))
 
-	prGetPatchCmd.Flags().Bool("for-code-review", false, "If set, return only changes relevant for code review")
 	prCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the pull request source branch")
 
 	prCreateCmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
@@ -668,7 +637,6 @@ func initPullRequestCommands() {
 		prGetCommentsCmd,
 		prGetCodeCommentsCmd,
 		prGetBuildsCmd,
-		prGetPatchCmd,
 		prCreateCmd,
 		prGetTitleAndDescriptionRequirementCmd,
 		prGetCommitMessageRequirementCmd,

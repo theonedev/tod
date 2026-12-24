@@ -222,14 +222,25 @@ the valid choices.
 
 ## `tod pr`
 
+For a local review, use `latestUpdateId`, `baseCommitHash` and `headCommitHash`
+from one `tod pr get <ref>` response. Compare the two commits directly with
+`git diff <baseCommitHash> <headCommitHash>`. OneDev computes the comparison
+base, which can differ from the Git merge base.
+
+Apply any `reviewExclusions` before reading the patch. Skip paths matching
+any `patterns` entry unless they also match an `exceptions` entry.
+Skip a rename if either path is excluded.
+These are repository-relative Ant patterns. For example, `generated/**`
+with exception `generated/README.md` skips generated files but keeps the
+README.
+
 | Command | Description |
 |---------|-------------|
 | `tod pr list` | Query pull requests. Flags: `--project`, `--query`, `--offset`, `--count`. |
-| `tod pr get <ref>` | Detail information of a pull request except comments and code comments. |
+| `tod pr get <ref>` | Pull request details, including the comparison base, head and any inherited review exclusions. Fetch comments separately. |
 | `tod pr get-comments <ref>` | List general comments on a pull request. |
-| `tod pr get-code-comments <ref>` | List code comments on a pull request. |
+| `tod pr get-code-comments <ref>` | List code comments and replies. Each comment's `filePath` and one-based, inclusive range from `fromLineNumber` to `toLineNumber` refer to its original `commitHash`, which may differ from the PR head. |
 | `tod pr get-builds <ref>` | List builds of a pull request. |
-| `tod pr get-patch <ref>` | Patch. Flag: `--for-code-review`. |
 | `tod pr create <title>` | Create a pull request. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--description` or `--description-file` (use `-` for stdin), `--source-project`, `--target-project`, `--assignee`, `--reviewer`, `--label`, `--merge-strategy`. |
 | `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
@@ -240,7 +251,7 @@ the valid choices.
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
 | `tod pr edit-comment <comment-id> [content]` | Edit a comment by ID from `tod pr get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
-| `tod pr add-code-comment <ref> [content]` | Add a Markdown code comment to a line range visible on the right side of the PR patch. Flags: `--on-file` (source path, required), `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input instead of inline content; use `-` for stdin). |
+| `tod pr add-code-comment <ref> [content]` | Comment on any line range in a text file at the PR head, including unchanged files. Flags: `--on-file` (source path, required), `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input instead of inline content; use `-` for stdin). |
 | `tod pr checkout <ref>` | Check out the pull request into the working directory and update already retrieved submodules. Flag: `--for-write`. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |
 | `tod pr get-query-description` | Print the OneDev pull request query DSL description (syntax reference for `--query` of `pr list`). |
@@ -290,7 +301,7 @@ without a checkout. Reply IDs identify individual messages within a thread.
 
 | Command | Description |
 |---------|-------------|
-| `tod code-comment get <comment-id>` | Read a published thread, including project, link, content, author, resolution status and published replies with IDs. The one-based file range refers to `commitHash`. Compare `oldCommitHash` and `newCommitHash` for diff context. |
+| `tod code-comment get <comment-id>` | Read a published thread, including project, link, content, author, resolution status and published replies with IDs. As in `tod pr get-code-comments`, the file path and line range refer to the original `commitHash`. |
 | `tod code-comment add-reply <comment-id> [content]` | Add a Markdown reply inline or with `--file` (use `-` for stdin). |
 | `tod code-comment resolve <comment-id>` | Mark a code comment as resolved. |
 | `tod code-comment unresolve <comment-id>` | Mark a code comment as unresolved. |

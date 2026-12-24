@@ -15,7 +15,7 @@ var codeCommentCmd = &cobra.Command{
 
 var codeCommentGetCmd = &cobra.Command{
 	Use:   "get <comment-id>",
-	Short: "Get a published code comment with its file location, commit, comparison and replies",
+	Short: "Get a published code comment with its original commit, file path, line range and replies",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		commentId, err := parseCommentId(args[0])

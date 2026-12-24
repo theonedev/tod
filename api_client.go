@@ -187,21 +187,6 @@ func getIssueDetailForCheckout(reference, currentProject string, forWrite bool) 
 	return issue, nil
 }
 
-func getPullRequestPatchInfo(reference, currentProject string) (map[string]interface{}, error) {
-	data, err := apiGetBytes("get-pull-request-patch-info", url.Values{
-		"currentProject": {currentProject},
-		"reference":      {reference},
-	})
-	if err != nil {
-		return nil, err
-	}
-	var info map[string]interface{}
-	if err := json.Unmarshal(data, &info); err != nil {
-		return nil, fmt.Errorf("failed to parse patch info response: %v", err)
-	}
-	return info, nil
-}
-
 // parseFieldValue interprets a CLI `--field key=value` value. Numeric,
 // boolean, null, array, and object JSON literals are preserved; everything
 // else is treated as a raw string.
