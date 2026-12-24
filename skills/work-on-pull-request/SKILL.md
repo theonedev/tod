@@ -13,7 +13,7 @@ If it cannot be resolved, report the error and stop.
 
 | Context | Command |
 | --- | --- |
-| Status, comparison base, head, review exclusions, branches, merge strategy, roles, reviews | `tod pr get <pr>` |
+| Status, updates, comparison base, head, review exclusions, branches, merge strategy, roles, reviews | `tod pr get <pr>` |
 | Login and prior contributions | `tod get-login-name` |
 | Discussion | `tod pr get-comments <pr>` and `tod pr get-code-comments <pr>` |
 | Issues the PR fixes | `tod issue list --project <target-project> --query 'fixed in pull request "<pr>"'`, then `tod issue get` and `tod issue get-comments` for relevant results |
@@ -53,9 +53,13 @@ relevant discussion work.
 
 ## Review and discussion
 
-Record `latestUpdateId`, `baseCommitHash`, `headCommitHash` and any
-`reviewExclusions` from the same `tod pr get <pr>` response. Fetch missing
-commits by hash from the target project. Use `git diff` to compare
+At the start of the review, run `tod pr get <pr>`. The `updates` array runs
+from oldest to newest. Record `updates[-1].id`, `baseCommitHash`,
+`headCommitHash` and any `reviewExclusions` from that response.
+Use each reviewer's `reviewedCommitHash`, when present, to identify the
+commit they last reviewed. A pending re-review retains the previous hash.
+
+Fetch missing commits by hash from the target project. Use `git diff` to compare
 `baseCommitHash` directly with `headCommitHash`. Apply `reviewExclusions`
 before reading the patch. Skip paths matching its repository-relative
 Ant `patterns` unless they match an entry in `exceptions`. Skip a rename
@@ -138,7 +142,7 @@ attachment paths in upload order.
 - PR comment, or code comment with file and line range.
 - Code-thread reply with the comment ID and any text or attachments.
 - Resolve or unresolve with the comment ID only.
-- Approve or request changes with the recorded `latestUpdateId` and any review summary.
+- Approve or request changes with the update ID saved at the start of the review and any review summary.
 - Merge, with the reviewed head for an automatic merge.
 
 Base code-comment resolution changes on the current code and discussion:

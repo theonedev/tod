@@ -88,16 +88,20 @@ subcommands, and `--help` on any command for its arguments and flags.
 
 ## PR reviews
 
-Record `latestUpdateId`, `baseCommitHash`, `headCommitHash` and any
-`reviewExclusions` from one `tod pr get <pr>` response. Fetch missing
-commits from the target project. Use `git diff` to compare `baseCommitHash`
-directly with `headCommitHash`. Apply `reviewExclusions` before reading
+At the start of a review, run `tod pr get <pr>`. The `updates` array is
+ordered oldest to newest. Save the last entry's `id` (`updates[-1].id`)
+alongside `baseCommitHash`, `headCommitHash` and any `reviewExclusions`
+from that response. Each review's `reviewedCommitHash`, when present,
+identifies the commit that reviewer last reviewed.
+
+Fetch missing commits from the target project. Use `git diff` to compare
+`baseCommitHash` directly with `headCommitHash`. Apply `reviewExclusions` before reading
 the patch. Skip paths matching its repository-relative Ant `patterns`
 unless they match an entry in `exceptions`. Skip a rename if either path
 is excluded.
 
-Submit the decision with `tod pr approve <update-id>` or
-`tod pr request-changes <update-id>` using the saved ID. If the ID is stale,
+Submit the decision with `tod pr approve <reviewed-update-id>` or
+`tod pr request-changes <reviewed-update-id>` using the saved ID. If the ID is stale,
 review the newer update before submitting a decision for it.
 
 ## Build reports

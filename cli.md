@@ -222,8 +222,15 @@ the valid choices.
 
 ## `tod pr`
 
-For a local review, use `latestUpdateId`, `baseCommitHash` and `headCommitHash`
-from one `tod pr get <ref>` response. Compare the two commits directly with
+`tod pr get <ref>` lists `updates` from oldest to newest. Each entry contains
+`id`, `date`, `headCommitHash` and `targetHeadCommitHash`. A reviewer's
+`reviewedUpdateId` and `reviewedCommitHash` identify their last reviewed update and
+its head commit. Both remain available when another review is requested.
+Both are omitted if the reviewer has no recorded update.
+
+When starting a review, save the last update's `id` (`updates[-1].id`),
+`baseCommitHash` and `headCommitHash` from the same response.
+Compare the two commits directly with
 `git diff <baseCommitHash> <headCommitHash>`. OneDev computes the comparison
 base, which can differ from the Git merge base.
 
@@ -237,7 +244,7 @@ README.
 | Command | Description |
 |---------|-------------|
 | `tod pr list` | Query pull requests. Flags: `--project`, `--query`, `--offset`, `--count`. |
-| `tod pr get <ref>` | Pull request details, including the comparison base, head and any inherited review exclusions. Fetch comments separately. |
+| `tod pr get <ref>` | Pull request details, including updates, reviews, the comparison base, head and any inherited review exclusions. Fetch comments separately. |
 | `tod pr get-comments <ref>` | List general comments on a pull request. |
 | `tod pr get-code-comments <ref>` | List code comments and replies. Each comment's `filePath` and one-based, inclusive range from `fromLineNumber` to `toLineNumber` refer to its original `commitHash`, which may differ from the PR head. |
 | `tod pr get-builds <ref>` | List builds of a pull request. |
@@ -245,8 +252,8 @@ README.
 | `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr edit <ref>` | Edit a pull request. Flags: `--title`, `--description` or `--description-file` (use `-` for stdin), `--assignee`, `--add-reviewer`, `--remove-reviewer`, `--label`, `--merge-strategy`, `--auto-merge`, `--auto-merge-commit-message`. |
-| `tod pr approve <update-id>` | Approve a pull request as a pending reviewer. Use the `latestUpdateId` from `tod pr get` for the revision reviewed. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
-| `tod pr request-changes <update-id>` | Request changes on a pull request as a pending reviewer. Also accepts `tod pr request-for-changes <update-id>`. Use the `latestUpdateId` from `tod pr get` for the revision reviewed. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr approve <reviewed-update-id>` | Approve the reviewed update using the saved `updates[-1].id`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr request-changes <reviewed-update-id>` | Request changes using the saved `updates[-1].id`. Also accepts `tod pr request-for-changes <reviewed-update-id>`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
 | `tod pr merge <ref>` | Merge a pull request. Flag: `--commit-message`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |

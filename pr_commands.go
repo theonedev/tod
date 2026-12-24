@@ -39,10 +39,13 @@ var prListCmd = &cobra.Command{
 
 var prGetCmd = &cobra.Command{
 	Use:   "get <pr-reference>",
-	Short: "Get pull request details, including the comparison base, head and review exclusions",
-	Long: `Get pull request details without comments. For a local review, compare baseCommitHash
-directly with headCommitHash. When reviewExclusions is present, skip paths matching
-its Ant patterns unless they also match an exception. Check both paths of a rename.`,
+	Short: "Get pull request details, including updates, reviews and review exclusions",
+	Long: `Get pull request details without comments. Updates are ordered oldest to newest.
+Save the last update's id when starting a review. Each review's reviewedUpdateId and
+reviewedCommitHash identify the last reviewed update and its head commit, if any.
+Compare baseCommitHash directly with headCommitHash. When reviewExclusions is
+present, skip paths matching its Ant patterns unless they also match an exception.
+Check both paths of a rename.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		currentProject, err := currentProjectFor(cmd)
@@ -267,16 +270,16 @@ func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body
 	return nil
 }
 
-func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
-	id, err := strconv.ParseInt(updateID, 10, 64)
+func reviewPullRequest(cmd *cobra.Command, endpoint, reviewedUpdateID string) error {
+	id, err := strconv.ParseInt(reviewedUpdateID, 10, 64)
 	if err != nil || id <= 0 {
-		return fmt.Errorf("<update-id> must be the positive latestUpdateId from the PR you reviewed")
+		return fmt.Errorf("<reviewed-update-id> must be a positive integer. Use updates[-1].id saved from tod pr get at review time")
 	}
 	summary, err := readMarkdownFlag(cmd, "summary")
 	if err != nil {
 		return err
 	}
-	body, err := postComment(cmd, endpoint, url.Values{"updateId": {updateID}}, summary)
+	body, err := postComment(cmd, endpoint, url.Values{"reviewedUpdateId": {reviewedUpdateID}}, summary)
 	if err != nil {
 		return err
 	}
@@ -285,8 +288,8 @@ func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
 }
 
 var prApproveCmd = &cobra.Command{
-	Use:   "approve <update-id>",
-	Short: "Approve the pull request update reviewed (latestUpdateId from tod pr get)",
+	Use:   "approve <reviewed-update-id>",
+	Short: "Approve the reviewed update using the last update ID saved from tod pr get",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return reviewPullRequest(cmd, "approve-pull-request", args[0])
@@ -294,9 +297,9 @@ var prApproveCmd = &cobra.Command{
 }
 
 var prRequestChangesCmd = &cobra.Command{
-	Use:     "request-changes <update-id>",
+	Use:     "request-changes <reviewed-update-id>",
 	Aliases: []string{"request-for-changes"},
-	Short:   "Request changes on the pull request update reviewed (latestUpdateId from tod pr get)",
+	Short:   "Request changes using the last update ID saved from tod pr get",
 	Args:    cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return reviewPullRequest(cmd, "request-changes-on-pull-request", args[0])
