@@ -56,10 +56,9 @@ relevant discussion work.
 At the start of the review, run `tod pr get <pr>`. The `updates` array runs
 from oldest to newest. Record `updates[-1].id`, `baseCommitHash`,
 `headCommitHash` and any `reviewExclusions` from that response.
-Use each reviewer's `reviewedCommitHash`, when present, to identify the
-commit they last reviewed. A pending re-review retains the previous hash.
 
-Fetch missing commits by hash from the target project. Use `git diff` to compare
+Always review the full PR diff, including on re-reviews. Fetch missing
+commits by hash from the target project. Use `git diff` to compare
 `baseCommitHash` directly with `headCommitHash`. Apply `reviewExclusions`
 before reading the patch. Skip paths matching its repository-relative
 Ant `patterns` unless they match an entry in `exceptions`. Skip a rename

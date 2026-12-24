@@ -41,8 +41,8 @@ var prGetCmd = &cobra.Command{
 	Use:   "get <pr-reference>",
 	Short: "Get pull request details, including updates, reviews and review exclusions",
 	Long: `Get pull request details without comments. Updates are ordered oldest to newest.
-Save the last update's id when starting a review. Each review's reviewedUpdateId and
-reviewedCommitHash identify the last reviewed update and its head commit, if any.
+Save the last update's id when starting a review. Each review's optional updateId
+identifies the update that reviewer last reviewed.
 Compare baseCommitHash directly with headCommitHash. When reviewExclusions is
 present, skip paths matching its Ant patterns unless they also match an exception.
 Check both paths of a rename.`,
@@ -270,16 +270,16 @@ func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body
 	return nil
 }
 
-func reviewPullRequest(cmd *cobra.Command, endpoint, reviewedUpdateID string) error {
-	id, err := strconv.ParseInt(reviewedUpdateID, 10, 64)
+func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
+	id, err := strconv.ParseInt(updateID, 10, 64)
 	if err != nil || id <= 0 {
-		return fmt.Errorf("<reviewed-update-id> must be a positive integer. Use updates[-1].id saved from tod pr get at review time")
+		return fmt.Errorf("<update-id> must be a positive integer. Use updates[-1].id saved from tod pr get at review time")
 	}
 	summary, err := readMarkdownFlag(cmd, "summary")
 	if err != nil {
 		return err
 	}
-	body, err := postComment(cmd, endpoint, url.Values{"reviewedUpdateId": {reviewedUpdateID}}, summary)
+	body, err := postComment(cmd, endpoint, url.Values{"updateId": {updateID}}, summary)
 	if err != nil {
 		return err
 	}
@@ -288,7 +288,7 @@ func reviewPullRequest(cmd *cobra.Command, endpoint, reviewedUpdateID string) er
 }
 
 var prApproveCmd = &cobra.Command{
-	Use:   "approve <reviewed-update-id>",
+	Use:   "approve <update-id>",
 	Short: "Approve the reviewed update using the last update ID saved from tod pr get",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -297,7 +297,7 @@ var prApproveCmd = &cobra.Command{
 }
 
 var prRequestChangesCmd = &cobra.Command{
-	Use:     "request-changes <reviewed-update-id>",
+	Use:     "request-changes <update-id>",
 	Aliases: []string{"request-for-changes"},
 	Short:   "Request changes using the last update ID saved from tod pr get",
 	Args:    cobra.ExactArgs(1),

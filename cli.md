@@ -223,10 +223,10 @@ the valid choices.
 ## `tod pr`
 
 `tod pr get <ref>` lists `updates` from oldest to newest. Each entry contains
-`id`, `date`, `headCommitHash` and `targetHeadCommitHash`. A reviewer's
-`reviewedUpdateId` and `reviewedCommitHash` identify their last reviewed update and
-its head commit. Both remain available when another review is requested.
-Both are omitted if the reviewer has no recorded update.
+`id`, `date`, `headCommitHash` and `targetHeadCommitHash`. In `reviews`,
+`updateId` identifies the reviewer's last reviewed update. It remains available
+when another review is pending and is omitted if the reviewer has no recorded
+update.
 
 When starting a review, save the last update's `id` (`updates[-1].id`),
 `baseCommitHash` and `headCommitHash` from the same response.
@@ -252,8 +252,8 @@ README.
 | `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr edit <ref>` | Edit a pull request. Flags: `--title`, `--description` or `--description-file` (use `-` for stdin), `--assignee`, `--add-reviewer`, `--remove-reviewer`, `--label`, `--merge-strategy`, `--auto-merge`, `--auto-merge-commit-message`. |
-| `tod pr approve <reviewed-update-id>` | Approve the reviewed update using the saved `updates[-1].id`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
-| `tod pr request-changes <reviewed-update-id>` | Request changes using the saved `updates[-1].id`. Also accepts `tod pr request-for-changes <reviewed-update-id>`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr approve <update-id>` | Approve the reviewed update using the saved `updates[-1].id`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
+| `tod pr request-changes <update-id>` | Request changes using the saved `updates[-1].id`. Also accepts `tod pr request-for-changes <update-id>`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
 | `tod pr merge <ref>` | Merge a pull request. Flag: `--commit-message`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
