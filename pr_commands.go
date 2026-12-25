@@ -39,13 +39,11 @@ var prListCmd = &cobra.Command{
 
 var prGetCmd = &cobra.Command{
 	Use:   "get <pr-reference>",
-	Short: "Get pull request details, including updates, reviews and review exclusions",
+	Short: "Get pull request details, including updates and reviews",
 	Long: `Get pull request details without comments. Updates are ordered oldest to newest.
-Save the last update's id when starting a review. Each review's optional updateId
-identifies the update that reviewer last reviewed.
-Compare baseCommitHash directly with headCommitHash. When reviewExclusions is
-present, skip paths matching its Ant patterns unless they also match an exception.
-Check both paths of a rename.`,
+Update numbers start at 1. Save updates[-1].number when starting a review.
+Each review's optional updateNumber identifies the last update reviewed.
+Use tod pr get-diff with --for-code-review and --until-update set to the saved number.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		currentProject, err := currentProjectFor(cmd)
@@ -58,6 +56,52 @@ Check both paths of a rename.`,
 		}
 		emit(body)
 		return nil
+	},
+}
+
+var prGetDiffCmd = &cobra.Command{
+	Use:   "get-diff <pr-reference>",
+	Short: "Print the pull request diff as a unified patch",
+	Long: `Print the same changes as the pull request Changes page.
+By default, compare the PR base with the latest update. The starting update
+is excluded and the ending update is included.`,
+	Example: `  tod pr get-diff 42
+  tod pr get-diff 42 --since-update 2 --until-update 3
+  tod pr get-diff team/app#42 --for-code-review --until-update 3`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		since, _ := cmd.Flags().GetInt("since-update")
+		until, _ := cmd.Flags().GetInt("until-update")
+		forCodeReview, _ := cmd.Flags().GetBool("for-code-review")
+		if since < 0 {
+			return fmt.Errorf("--since-update must be non-negative")
+		}
+		if cmd.Flags().Changed("until-update") && until <= since {
+			return fmt.Errorf("--until-update must be greater than --since-update")
+		}
+		currentProject, err := currentProjectFor(cmd)
+		if err != nil {
+			return err
+		}
+		query := url.Values{
+			"currentProject": {currentProject},
+			"reference":      {args[0]},
+		}
+		if since != 0 {
+			query.Set("sinceUpdate", strconv.Itoa(since))
+		}
+		if cmd.Flags().Changed("until-update") {
+			query.Set("untilUpdate", strconv.Itoa(until))
+		}
+		if forCodeReview {
+			query.Set("forCodeReview", "true")
+		}
+		body, err := apiGetBytes("get-pull-request-diff", query)
+		if err != nil {
+			return err
+		}
+		_, err = cmd.OutOrStdout().Write(body)
+		return err
 	},
 }
 
@@ -270,16 +314,24 @@ func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body
 	return nil
 }
 
-func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
-	id, err := strconv.ParseInt(updateID, 10, 64)
-	if err != nil || id <= 0 {
-		return fmt.Errorf("<update-id> must be a positive integer. Use updates[-1].id saved from tod pr get at review time")
+func reviewPullRequest(cmd *cobra.Command, endpoint, reference, updateNumber string) error {
+	number, err := strconv.ParseInt(updateNumber, 10, 32)
+	if err != nil || number <= 0 {
+		return fmt.Errorf("<update-number> must be a positive integer. Use updates[-1].number saved from tod pr get at review time")
+	}
+	currentProject, err := currentProjectFor(cmd)
+	if err != nil {
+		return err
 	}
 	summary, err := readMarkdownFlag(cmd, "summary")
 	if err != nil {
 		return err
 	}
-	body, err := postComment(cmd, endpoint, url.Values{"updateId": {updateID}}, summary)
+	body, err := postComment(cmd, endpoint, url.Values{
+		"currentProject": {currentProject},
+		"reference":      {reference},
+		"updateNumber":   {updateNumber},
+	}, summary)
 	if err != nil {
 		return err
 	}
@@ -288,21 +340,21 @@ func reviewPullRequest(cmd *cobra.Command, endpoint, updateID string) error {
 }
 
 var prApproveCmd = &cobra.Command{
-	Use:   "approve <update-id>",
-	Short: "Approve the reviewed update using the last update ID saved from tod pr get",
-	Args:  cobra.ExactArgs(1),
+	Use:   "approve <pr-reference> <update-number>",
+	Short: "Approve the reviewed update using the update number saved from tod pr get",
+	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return reviewPullRequest(cmd, "approve-pull-request", args[0])
+		return reviewPullRequest(cmd, "approve-pull-request", args[0], args[1])
 	},
 }
 
 var prRequestChangesCmd = &cobra.Command{
-	Use:     "request-changes <update-id>",
+	Use:     "request-changes <pr-reference> <update-number>",
 	Aliases: []string{"request-for-changes"},
-	Short:   "Request changes using the last update ID saved from tod pr get",
-	Args:    cobra.ExactArgs(1),
+	Short:   "Request changes using the update number saved from tod pr get",
+	Args:    cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return reviewPullRequest(cmd, "request-changes-on-pull-request", args[0])
+		return reviewPullRequest(cmd, "request-changes-on-pull-request", args[0], args[1])
 	},
 }
 
@@ -587,6 +639,10 @@ func initPullRequestCommands() {
 
 	prCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the pull request source branch")
 
+	prGetDiffCmd.Flags().Int("since-update", 0, "Start after this update number (default 0, the PR base)")
+	prGetDiffCmd.Flags().Int("until-update", 0, "Include changes through this update number (defaults to the latest)")
+	prGetDiffCmd.Flags().Bool("for-code-review", false, "Omit files excluded by the project's AI review settings")
+
 	prCreateCmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
 	prCreateCmd.Flags().String("target-branch", "", "Target branch (defaults to the target project's default branch)")
 	prCreateCmd.Flags().String("description", "", "Pull request description")
@@ -637,6 +693,7 @@ func initPullRequestCommands() {
 	prCmd.AddCommand(
 		prListCmd,
 		prGetCmd,
+		prGetDiffCmd,
 		prGetCommentsCmd,
 		prGetCodeCommentsCmd,
 		prGetBuildsCmd,

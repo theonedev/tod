@@ -18,10 +18,10 @@ subcommands, and `--help` on any command for its arguments and flags.
   change the state of an issue, log work, or create and check out its branch.
   Run `tod issue get-valid-fields --project <project>` for allowed values and
   fields required on creation, and `tod issue get-valid-links` for link names.
-- **Pull requests.** Use `tod pr get`, `get-builds`, `get-comments`, and
-  `get-code-comments` to inspect PR details, CI, and discussion. Use `tod pr` to
-  create or edit a PR, check it out, add general or line-anchored comments,
-  submit a review decision, merge, or discard it. Use
+- **Pull requests.** Use `tod pr get`, `get-diff`, `get-builds`, `get-comments`,
+  and `get-code-comments` to inspect PR details, changes, CI, and discussion.
+  Use `tod pr` to create or edit a PR, check it out, add general or line-anchored
+  comments, submit a review decision, merge, or discard it. Use
   `tod pr get-title-and-description-requirement` and
   `tod pr get-commit-message-requirement` for the proposed PR's rules.
 - **Code comments.** Use `tod code-comment get <id>` to read the discussion
@@ -88,21 +88,18 @@ subcommands, and `--help` on any command for its arguments and flags.
 
 ## PR reviews
 
-At the start of a review, run `tod pr get <pr>`. The `updates` array is
-ordered oldest to newest. Save the last entry's `id` (`updates[-1].id`)
-alongside `baseCommitHash`, `headCommitHash` and any `reviewExclusions`
-from that response.
+At the start of a review, run `tod pr get <pr>` and save
+`updates[-1].number` and `headCommitHash` from the same response.
 
-Always review the full PR diff, including on re-reviews. Fetch missing
-commits by hash from the target project. Use `git diff` to compare
-`baseCommitHash` directly with `headCommitHash`. Apply `reviewExclusions`
-before reading the patch. Skip paths matching its repository-relative
-Ant `patterns` unless they match an entry in `exceptions`. Skip a rename
-if either path is excluded.
+Run `tod pr get-diff <pr> --for-code-review --until-update <saved-number>`
+to review the full diff through that update, including on re-reviews.
+Leave `--since-update` unset so the diff starts at the PR base. The server
+applies the project's review exclusions. An empty diff means there are
+no changes to review in the selected files.
 
-Submit the decision with `tod pr approve <update-id>` or
-`tod pr request-changes <update-id>` using the saved ID. If the ID is stale,
-review the newer update before submitting a decision for it.
+Submit the decision with `tod pr approve <pr> <update-number>` or
+`tod pr request-changes <pr> <update-number>` using the saved number.
+If a newer update exists, review it before submitting a decision for it.
 
 ## Build reports
 

@@ -47,8 +47,8 @@ func TestMarkdownCommandInput(t *testing.T) {
 		{"PR comment", prAddCommentCmd, []string{"TOD-17"}, "", "file", "add-pull-request-comment"},
 		{"PR comment edit", prEditCommentCmd, []string{"17"}, "", "file", "edit-pull-request-comment"},
 		{"PR code comment", prAddCodeCommentCmd, []string{"TOD-17", "--on-file", "src/main.go", "--from-line", "3"}, "", "file", "add-pull-request-code-comment"},
-		{"PR approval", prApproveCmd, []string{"71"}, "summary", "summary-file", "approve-pull-request"},
-		{"PR changes", prRequestChangesCmd, []string{"71"}, "summary", "summary-file", "request-changes-on-pull-request"},
+		{"PR approval", prApproveCmd, []string{"ACME-42", "2"}, "summary", "summary-file", "approve-pull-request"},
+		{"PR changes", prRequestChangesCmd, []string{"acme/project#42", "3"}, "summary", "summary-file", "request-changes-on-pull-request"},
 		{"PR discard", prDiscardCmd, []string{"TOD-17"}, "comment", "comment-file", "discard-pull-request"},
 		{"code reply", codeCommentAddReplyCmd, []string{"17"}, "", "file", "add-code-comment-reply"},
 	}
@@ -58,7 +58,7 @@ func TestMarkdownCommandInput(t *testing.T) {
 			if command.inlineFlag != "" {
 				conflictErr = fmt.Sprintf("--%s and --%s cannot be used together", command.inlineFlag, command.fileFlag)
 				t.Run("old file flag", func(t *testing.T) {
-					cmd := markdownTestCommand(t, command.command)
+					cmd := cloneTestCommand(t, command.command)
 					cmd.RunE = func(cmd *cobra.Command, args []string) error {
 						t.Fatal("old --file flag must be rejected before running the command")
 						return nil
@@ -144,7 +144,7 @@ func TestMarkdownCommandInput(t *testing.T) {
 					config = &Config{ServerUrl: server.URL, AccessToken: "test-token"}
 					defer func() { config = oldConfig }()
 
-					cmd := markdownTestCommand(t, command.command)
+					cmd := cloneTestCommand(t, command.command)
 					cmd.Flags().String("working-dir", directory, "")
 					cmd.SetIn(strings.NewReader(source.content))
 					args := append([]string(nil), command.args...)
@@ -183,7 +183,7 @@ func TestMarkdownCommandInput(t *testing.T) {
 
 // Exercise the registered argument validation, flags, and handler without the
 // root command's configuration loading and server version check.
-func markdownTestCommand(t *testing.T, original *cobra.Command) *cobra.Command {
+func cloneTestCommand(t *testing.T, original *cobra.Command) *cobra.Command {
 	t.Helper()
 	cmd := &cobra.Command{Use: original.Use, Args: original.Args, RunE: original.RunE}
 	cmd.SetOut(io.Discard)

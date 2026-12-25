@@ -41,8 +41,8 @@ func TestAttachmentCommands(t *testing.T) {
 		{prEditCommentCmd, "edit-pull-request-comment", []string{"3"}, "--file"},
 		{prAddCodeCommentCmd, "add-pull-request-code-comment", []string{"app#2", "--on-file", "app.go", "--from-line", "12"}, "--file"},
 		{codeCommentAddReplyCmd, "add-code-comment-reply", []string{"3"}, "--file"},
-		{prApproveCmd, "approve-pull-request", []string{"71"}, "--summary-file"},
-		{prRequestChangesCmd, "request-changes-on-pull-request", []string{"71"}, "--summary-file"},
+		{prApproveCmd, "approve-pull-request", []string{"ACME-42", "2"}, "--summary-file"},
+		{prRequestChangesCmd, "request-changes-on-pull-request", []string{"acme/project#42", "3"}, "--summary-file"},
 	} {
 		t.Run(c.endpoint, func(t *testing.T) {
 			for _, withText := range []bool{false, true} {
@@ -104,7 +104,7 @@ func TestAttachmentCommands(t *testing.T) {
 				oldConfig := config
 				config = &Config{ServerUrl: server.URL}
 				defer func() { config = oldConfig }()
-				cmd := markdownTestCommand(t, c.command)
+				cmd := cloneTestCommand(t, c.command)
 				cmd.Flags().String("working-dir", dir, "")
 				args := append(slices.Clone(c.args), "--attach", first, "--attach", second, "--attach", first)
 				if withText {
@@ -124,7 +124,7 @@ func TestAttachmentCommands(t *testing.T) {
 }
 
 func TestAttachmentErrors(t *testing.T) {
-	cmd := markdownTestCommand(t, codeCommentAddReplyCmd)
+	cmd := cloneTestCommand(t, codeCommentAddReplyCmd)
 	cmd.SetArgs([]string{"3", "--attach", filepath.Join(t.TempDir(), "missing")})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "open attachment") {
 		t.Fatalf("expected missing file error, got %v", err)
@@ -136,7 +136,7 @@ func TestAttachmentErrors(t *testing.T) {
 	oldConfig := config
 	config = &Config{ServerUrl: server.URL}
 	defer func() { config = oldConfig }()
-	cmd = markdownTestCommand(t, codeCommentAddReplyCmd)
+	cmd = cloneTestCommand(t, codeCommentAddReplyCmd)
 	cmd.SetArgs([]string{"3", "--attach", "go.mod"})
 	if err := cmd.Execute(); err == nil || !strings.Contains(err.Error(), "upload too large") {
 		t.Fatalf("expected server error, got %v", err)

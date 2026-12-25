@@ -13,7 +13,7 @@ If it cannot be resolved, report the error and stop.
 
 | Context | Command |
 | --- | --- |
-| Status, updates, comparison base, head, review exclusions, branches, merge strategy, roles, reviews | `tod pr get <pr>` |
+| Status, updates, comparison base, head, branches, merge strategy, roles, reviews | `tod pr get <pr>` |
 | Login and prior contributions | `tod get-login-name` |
 | Discussion | `tod pr get-comments <pr>` and `tod pr get-code-comments <pr>` |
 | Issues the PR fixes | `tod issue list --project <target-project> --query 'fixed in pull request "<pr>"'`, then `tod issue get` and `tod issue get-comments` for relevant results |
@@ -53,16 +53,16 @@ relevant discussion work.
 
 ## Review and discussion
 
-At the start of the review, run `tod pr get <pr>`. The `updates` array runs
-from oldest to newest. Record `updates[-1].id`, `baseCommitHash`,
-`headCommitHash` and any `reviewExclusions` from that response.
+At the start of a review, run `tod pr get <pr>` and save
+`updates[-1].number` and `headCommitHash` from the same response.
 
-Always review the full PR diff, including on re-reviews. Fetch missing
-commits by hash from the target project. Use `git diff` to compare
-`baseCommitHash` directly with `headCommitHash`. Apply `reviewExclusions`
-before reading the patch. Skip paths matching its repository-relative
-Ant `patterns` unless they match an entry in `exceptions`. Skip a rename
-if either path is excluded. For context, use `git show <headCommitHash>:<path>`.
+Run `tod pr get-diff <pr> --for-code-review --until-update <saved-number>`
+to review the full diff through that update, including on re-reviews.
+Leave `--since-update` unset so the diff starts at the PR base. The server
+applies the project's review exclusions. An empty diff means there are
+no changes to review in the selected files. For additional context, use
+`git show <headCommitHash>:<path>`, fetching the saved head from the target
+project if needed.
 
 Use the fixed issues as the specification unless the prompt provides one.
 
@@ -141,7 +141,7 @@ attachment paths in upload order.
 - PR comment, or code comment with file and line range.
 - Code-thread reply with the comment ID and any text or attachments.
 - Resolve or unresolve with the comment ID only.
-- Approve or request changes with the update ID saved at the start of the review and any review summary.
+- Approve or request changes with the update number saved at the start of the review and any review summary.
 - Merge, with the reviewed head for an automatic merge.
 
 Base code-comment resolution changes on the current code and discussion:

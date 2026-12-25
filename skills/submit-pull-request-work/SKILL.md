@@ -54,11 +54,11 @@ actions, report that there is nothing to submit.
 | Create an inline code comment | `tod pr add-code-comment <pr> --on-file <source-path> --from-line <line> [--to-line <line>] [--file <markdown>]` |
 | Reply to an inline code comment | `tod code-comment add-reply <id> [--file <markdown>]` |
 | Resolve or reopen a code thread | `tod code-comment resolve <id>` or `tod code-comment unresolve <id>` |
-| Formal review outcome | `tod pr approve <update-id>` or `tod pr request-changes <update-id>`, with `--summary-file <file>` when there is a summary. |
+| Formal review outcome | `tod pr approve <pr> <update-number>` or `tod pr request-changes <pr> <update-number>`, with `--summary-file <file>` when there is a summary. |
 
-Use the update ID recorded when the review began (`updates[-1].id` from
-`tod pr get <pr>`). Never fetch a newer update ID to submit an existing
-review. If the server rejects the recorded ID as stale, review the new
+Use the update number recorded when the review began (`updates[-1].number`
+from `tod pr get <pr>`). Never substitute a newer number to submit an existing
+review. If the server rejects the recorded number as stale, review the new
 update before submitting a decision.
 
 Resolve and unresolve take only the comment ID. Submit any explanation or
