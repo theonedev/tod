@@ -67,12 +67,12 @@ submission can check the destination's commit message requirements.
 Include the exact Markdown and attachment paths of any reply.
 
 Record whether the changes fully address the requested fix and any explicit
-instruction to keep the thread open, resolve it or reopen it. Leave resolution
-to submit-code-comment-work after successful publication and any required reply.
+instruction to keep the thread open, resolve it or reopen it. Defer resolution
+until publication succeeds and any required reply is posted.
 
 For an automated AI task that needs clarification or is blocked, save a
 concise question or blocker as the reply and mark code as unready. For an
 interactive task, ask the user.
 
-Use the submit-code-comment-work skill when the user or automated task asks
-for submission. Otherwise leave the work prepared and report it.
+Submit only when the user or automated task explicitly requests submission.
+Otherwise, report the prepared work and leave it pending.

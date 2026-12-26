@@ -25,6 +25,7 @@ func TestAPICommandsWithoutCheckout(t *testing.T) {
 	}{
 		{"get issue", issueGetCmd, []string{"acme/project#42"}, nil, "GET", "get-issue", map[string]string{"reference": "acme/project#42"}},
 		{"get PR", prGetCmd, []string{"ACME-42"}, nil, "GET", "get-pull-request", map[string]string{"reference": "ACME-42"}},
+		{"get PR drafts", prGetDraftsCmd, []string{"ACME-42"}, nil, "GET", "get-pull-request-drafts", map[string]string{"reference": "ACME-42"}},
 		{"get code comment", codeCommentGetCmd, []string{"23"}, nil, "GET", "get-code-comment", map[string]string{"commentId": "23"}},
 		{"get build", buildGetCmd, []string{"acme/project#42"}, nil, "GET", "get-build", map[string]string{"reference": "acme/project#42"}},
 		{"cancel build", buildCancelCmd, []string{"acme/project#42"}, nil, "POST", "cancel-build", map[string]string{"reference": "acme/project#42"}},

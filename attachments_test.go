@@ -39,10 +39,11 @@ func TestAttachmentCommands(t *testing.T) {
 		{prEditCmd, "edit-pull-request", []string{"app#2"}, "--description-file"},
 		{prAddCommentCmd, "add-pull-request-comment", []string{"app#2"}, "--file"},
 		{prEditCommentCmd, "edit-pull-request-comment", []string{"3"}, "--file"},
-		{prAddCodeCommentCmd, "add-pull-request-code-comment", []string{"app#2", "--on-file", "app.go", "--from-line", "12"}, "--file"},
-		{codeCommentAddReplyCmd, "add-code-comment-reply", []string{"3"}, "--file"},
-		{prApproveCmd, "approve-pull-request", []string{"ACME-42", "2"}, "--summary-file"},
-		{prRequestChangesCmd, "request-changes-on-pull-request", []string{"acme/project#42", "3"}, "--summary-file"},
+		{prAddCodeCommentCmd, "add-pull-request-code-comment", []string{"app#2", "--on-file", "app.go", "--from-line", "12", "--draft"}, "--file"},
+		{codeCommentAddReplyCmd, "add-code-comment-reply", []string{"3", "--draft"}, "--file"},
+		{prPublishDraftsCmd, "publish-pull-request-drafts", []string{"app#2", "--action", "APPROVE", "--update-number", "3"}, "--comment-file"},
+		{prApproveCmd, "approve-pull-request", []string{"ACME-42", "2"}, "--comment-file"},
+		{prRequestChangesCmd, "request-changes-on-pull-request", []string{"acme/project#42", "3"}, "--comment-file"},
 	} {
 		t.Run(c.endpoint, func(t *testing.T) {
 			for _, withText := range []bool{false, true} {
@@ -52,6 +53,9 @@ func TestAttachmentCommands(t *testing.T) {
 					called = true
 					if r.URL.Path != "/~api/tod/"+c.endpoint || r.Method != http.MethodPost {
 						t.Errorf("unexpected request: %s %s", r.Method, r.URL)
+					}
+					if (c.command == prAddCodeCommentCmd || c.command == codeCommentAddReplyCmd) && r.URL.Query().Get("draft") != "true" {
+						t.Errorf("expected a draft: %s", r.URL)
 					}
 					reader, err := r.MultipartReader()
 					if err != nil {

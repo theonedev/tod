@@ -1,6 +1,6 @@
 ---
 name: using-tod
-description: Use the tod CLI to query and manage OneDev issues, pull requests, code comments, and CI builds, look up projects, or manage local Git branch stacks. Use for general tod tasks outside the specialized OneDev workflows.
+description: Use the tod CLI to query and manage OneDev issues, pull requests, code comments, and CI builds, look up projects, or manage local Git branch stacks.
 ---
 
 # Use the tod CLI
@@ -31,6 +31,28 @@ subcommands, and `--help` on any command for its arguments and flags.
   compare the original code with the head before acting on the comment.
   Use the thread ID from a standalone task or
   `tod pr get-code-comments` for `add-reply`, `resolve`, and `unresolve`.
+  Use `tod code-comment delete <comment-id> [comment-id...]` to delete
+  entire threads, including their replies. To delete only specific replies,
+  use `tod code-comment delete-reply <reply-id> [reply-id...]` with IDs
+  from `replies` or `replyId` values from `tod pr get-drafts`.
+- **PR drafts.** Add `--draft` to `tod pr add-code-comment` or
+  `tod code-comment add-reply` on a PR thread to save feedback privately.
+  List your drafts with `tod pr get-drafts <pr>`.
+- **Publishing drafts.** `tod pr publish-drafts <pr>` publishes
+  **all your drafts on that PR** unless you select specific drafts with
+  repeatable `--comment-id <id>` or `--reply-id <id>` flags.
+- **Reviews.** Always approve or request changes and explain the decision
+  in a non-empty PR comment. Pass `--comment` or `--comment-file` with
+  the decision. Save `updates[-1].number` from `tod pr get <pr>` when the review
+  begins. Use it as the second argument to `tod pr approve` or
+  `tod pr request-changes`. With drafts, use `tod pr publish-drafts <pr>`
+  with `--update-number <saved-number>` and `--action APPROVE` or `--action REQUEST_CHANGES`.
+  Review any newer update before submitting a decision for it.
+- **Discussion.** Publish drafts without `--action` or `--update-number`.
+  Use `tod pr add-comment` for standalone discussion.
+- **Merging.** Save `mergePlanToken` from `tod pr get <pr>` before reviewing
+  an open PR. Pass it as the second argument to `tod pr merge <pr> <merge-plan-token>`.
+  If OneDev rejects the plan, review the changes before trying again.
 - **CI builds.** Use `tod build get-log`, `get-changes-since-success`, and the
   report commands to investigate a build. Choose `--branch`, `--tag`, or
   `--local` for `tod build run`. Pass `--project` only with `--branch` or
@@ -86,21 +108,6 @@ subcommands, and `--help` on any command for its arguments and flags.
 - Use `tod issue current-reference` or `tod pr current-reference` for the
   current checkout. Ask for the reference if the command cannot resolve it.
 
-## PR reviews
-
-At the start of a review, run `tod pr get <pr>` and save
-`updates[-1].number` and `headCommitHash` from the same response.
-
-Run `tod pr get-diff <pr> --for-code-review --until-update <saved-number>`
-to review the full diff through that update, including on re-reviews.
-Leave `--since-update` unset so the diff starts at the PR base. The server
-applies the project's review exclusions. An empty diff means there are
-no changes to review in the selected files.
-
-Submit the decision with `tod pr approve <pr> <update-number>` or
-`tod pr request-changes <pr> <update-number>` using the saved number.
-If a newer update exists, review it before submitting a decision for it.
-
 ## Build reports
 
 - `tod build get-code-problems <build> "<report>" <severity>` returns findings
@@ -119,13 +126,12 @@ when optional text is absent.
 | Flag | Commands |
 | --- | --- |
 | `--description-file <path>` | `issue create`, `issue edit`, `pr create`, `pr edit` |
-| `--comment-file <path>` | `issue change-state`, `issue log-work`, `pr discard` |
-| `--summary-file <path>` | `pr approve`, `pr request-changes` |
+| `--comment-file <path>` | `issue change-state`, `issue log-work`, `pr discard`, `pr approve`, `pr request-changes`, `pr publish-drafts` |
 | `--file <path>` | `issue add-comment`, `issue edit-comment`, `pr add-comment`, `pr edit-comment`, `pr add-code-comment`, `code-comment add-reply` |
 
 To upload an attachment, pass `--attach <path>` once per attachment. Issue and
 PR descriptions, general comments and their edits, PR code comments and replies,
-and review summaries support attachments.
+and PR comments submitted with reviews or drafts support attachments.
 To choose where an attachment appears, use `[label](attachment:path)` or
 `![alt](attachment:path)` with the exact flag path. Wrap destinations containing
 spaces in angle brackets. Unreferenced uploads are appended in flag order.
@@ -133,8 +139,9 @@ Passing only attachments on an edit preserves
 the current text. Get the comment ID for `issue edit-comment` or `pr edit-comment`
 from the corresponding `get-comments` command.
 
-For line-anchored PR comments, use `--on-file <path>` and
-`--from-line <line>`. In authored Markdown, use OneDev references such as
+For line-anchored PR comments, use `--on-file <path>` and `--from-line <line>`.
+Pass `--update-number <n>` to anchor the comment to the update you inspected.
+Omitting it selects the latest update. In Markdown, use OneDev references such as
 `PR #42`, `issue team/app#7`, and `build APP-9`. A reference without an
 entity type means an issue.
 

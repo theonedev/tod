@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"net/http"
 	"net/url"
 	"strconv"
 
@@ -10,7 +11,7 @@ import (
 
 var codeCommentCmd = &cobra.Command{
 	Use:   "code-comment",
-	Short: "Read and respond to standalone and pull request code comments",
+	Short: "Read and manage standalone and pull request code comments",
 }
 
 var codeCommentGetCmd = &cobra.Command{
@@ -44,15 +45,60 @@ var codeCommentAddReplyCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := postComment(cmd, "add-code-comment-reply", url.Values{
-			"commentId": {commentId},
-		}, content)
+		query := url.Values{"commentId": {commentId}}
+		if draft, _ := cmd.Flags().GetBool("draft"); draft {
+			query.Set("draft", "true")
+		}
+		body, err := postComment(cmd, "add-code-comment-reply", query, content)
 		if err != nil {
 			return err
 		}
 		emit(body)
 		return nil
 	},
+}
+
+var codeCommentDeleteCmd = &cobra.Command{
+	Use:   "delete <comment-id> [comment-id...]",
+	Short: "Delete one or more code comments and all their replies",
+	Args:  cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return deleteCodeCommentResources("code-comments", "comment-id", args)
+	},
+}
+
+var codeCommentDeleteReplyCmd = &cobra.Command{
+	Use:   "delete-reply <reply-id> [reply-id...]",
+	Short: "Delete one or more replies by ID, keeping their parent comments intact",
+	Args:  cobra.MinimumNArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		return deleteCodeCommentResources("code-comment-replies", "reply-id", args)
+	},
+}
+
+func deleteCodeCommentResources(resource, idArg string, args []string) error {
+	ids := make([]string, 0, len(args))
+	seen := make(map[string]bool)
+	for _, raw := range args {
+		id, err := parsePositiveID(raw, idArg)
+		if err != nil {
+			return fmt.Errorf("%w, got %q", err, raw)
+		}
+		if !seen[id] {
+			ids = append(ids, id)
+			seen[id] = true
+		}
+	}
+	for i, id := range ids {
+		req, err := http.NewRequest(http.MethodDelete, config.ServerUrl+"/~api/"+resource+"/"+id, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := makeAPICall(req); err != nil {
+			return fmt.Errorf("deleted %d of %d, failed at %s %s: %w", i, len(ids), idArg, id, err)
+		}
+	}
+	return nil
 }
 
 var codeCommentResolveCmd = &cobra.Command{
@@ -85,19 +131,27 @@ func changeCodeCommentStatus(cmd *cobra.Command, args []string) error {
 }
 
 func parseCommentId(raw string) (string, error) {
-	if id, err := strconv.ParseInt(raw, 10, 64); err != nil || id <= 0 {
-		return "", fmt.Errorf("<comment-id> must be a positive integer")
+	return parsePositiveID(raw, "comment-id")
+}
+
+func parsePositiveID(raw, arg string) (string, error) {
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id <= 0 {
+		return "", fmt.Errorf("<%s> must be a positive integer", arg)
 	}
-	return raw, nil
+	return strconv.FormatInt(id, 10), nil
 }
 
 func initCodeCommentCommands() {
 	addAttachmentFlag(codeCommentAddReplyCmd)
+	codeCommentAddReplyCmd.Flags().Bool("draft", false, "Save a private reply on a pull request for tod pr publish-drafts")
 	codeCommentAddReplyCmd.Flags().String("file", "", "Read the Markdown reply from a file (use - for stdin) instead of <content>")
 
 	codeCommentCmd.AddCommand(
 		codeCommentGetCmd,
 		codeCommentAddReplyCmd,
+		codeCommentDeleteCmd,
+		codeCommentDeleteReplyCmd,
 		codeCommentResolveCmd,
 		codeCommentUnresolveCmd,
 	)

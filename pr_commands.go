@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 )
@@ -43,7 +44,8 @@ var prGetCmd = &cobra.Command{
 	Long: `Get pull request details without comments. Updates are ordered oldest to newest.
 Update numbers start at 1. Save updates[-1].number when starting a review.
 Each review's optional updateNumber identifies the last update reviewed.
-Use tod pr get-diff with --for-code-review and --until-update set to the saved number.`,
+Use tod pr get-diff with --for-code-review and --until-update set to the saved number.
+For open PRs, save mergePlanToken as the second argument to tod pr merge.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		currentProject, err := currentProjectFor(cmd)
@@ -126,7 +128,7 @@ var prGetCommentsCmd = &cobra.Command{
 var prGetCodeCommentsCmd = &cobra.Command{
 	Use:   "get-code-comments <pr-reference>",
 	Short: "List pull request code comments at their original commits in JSON",
-	Long: `List pull request code comments and replies in JSON.
+	Long: `List published pull request code comments and replies in JSON.
 Each comment includes id, commitHash, filePath, fromLineNumber, toLineNumber, user, date, content, resolved, and replies.
 The one-based, inclusive line range refers to filePath at commitHash, which may differ from the PR head.`,
 	Args: cobra.ExactArgs(1),
@@ -136,6 +138,27 @@ The one-based, inclusive line range refers to filePath at commitHash, which may 
 			return err
 		}
 		body, err := getEntityData("get-pull-request-code-comments", args[0], currentProject)
+		if err != nil {
+			return err
+		}
+		emit(body)
+		return nil
+	},
+}
+
+var prGetDraftsCmd = &cobra.Command{
+	Use:   "get-drafts <pr-reference>",
+	Short: "List your draft code comments and replies in publication order",
+	Long: `List your drafts with their content and original file locations.
+A draft comment has a commentId. A draft reply also has a replyId and its
+commentId identifies the parent thread.`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		currentProject, err := currentProjectFor(cmd)
+		if err != nil {
+			return err
+		}
+		body, err := getEntityData("get-pull-request-drafts", args[0], currentProject)
 		if err != nil {
 			return err
 		}
@@ -298,15 +321,14 @@ var prEditCmd = &cobra.Command{
 	},
 }
 
-func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body string) error {
+func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body string, query url.Values) error {
 	currentProject, err := currentProjectFor(cmd)
 	if err != nil {
 		return err
 	}
-	respBody, err := postText(endpointSuffix, url.Values{
-		"currentProject": {currentProject},
-		"reference":      {reference},
-	}, body)
+	query.Set("currentProject", currentProject)
+	query.Set("reference", reference)
+	respBody, err := postText(endpointSuffix, query, body)
 	if err != nil {
 		return err
 	}
@@ -314,24 +336,26 @@ func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body
 	return nil
 }
 
-func reviewPullRequest(cmd *cobra.Command, endpoint, reference, updateNumber string) error {
-	number, err := strconv.ParseInt(updateNumber, 10, 32)
+func reviewPullRequest(cmd *cobra.Command, endpoint string, args []string) error {
+	number, err := strconv.ParseInt(args[1], 10, 32)
 	if err != nil || number <= 0 {
 		return fmt.Errorf("<update-number> must be a positive integer. Use updates[-1].number saved from tod pr get at review time")
 	}
+	return postPullRequestFeedback(cmd, endpoint, args[0], url.Values{"updateNumber": {args[1]}})
+}
+
+func postPullRequestFeedback(cmd *cobra.Command, endpoint, reference string, query url.Values) error {
 	currentProject, err := currentProjectFor(cmd)
 	if err != nil {
 		return err
 	}
-	summary, err := readMarkdownFlag(cmd, "summary")
+	comment, err := readMarkdownFlag(cmd, "comment")
 	if err != nil {
 		return err
 	}
-	body, err := postComment(cmd, endpoint, url.Values{
-		"currentProject": {currentProject},
-		"reference":      {reference},
-		"updateNumber":   {updateNumber},
-	}, summary)
+	query.Set("currentProject", currentProject)
+	query.Set("reference", reference)
+	body, err := postComment(cmd, endpoint, query, comment)
 	if err != nil {
 		return err
 	}
@@ -344,7 +368,7 @@ var prApproveCmd = &cobra.Command{
 	Short: "Approve the reviewed update using the update number saved from tod pr get",
 	Args:  cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return reviewPullRequest(cmd, "approve-pull-request", args[0], args[1])
+		return reviewPullRequest(cmd, "approve-pull-request", args)
 	},
 }
 
@@ -354,17 +378,63 @@ var prRequestChangesCmd = &cobra.Command{
 	Short:   "Request changes using the update number saved from tod pr get",
 	Args:    cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return reviewPullRequest(cmd, "request-changes-on-pull-request", args[0], args[1])
+		return reviewPullRequest(cmd, "request-changes-on-pull-request", args)
+	},
+}
+
+var prPublishDraftsCmd = &cobra.Command{
+	Use:   "publish-drafts <pr-reference>",
+	Short: "Publish draft code comments and replies together with an optional review",
+	Long: `Publish all your drafts on this pull request, or only the specified IDs.
+To submit a review, pass --action and --update-number together. Use the number
+saved from tod pr get when the review began. It must still be the latest update.
+Use --comment or --comment-file to post a PR comment with the drafts,
+with or without a review decision.`,
+	Example: `  tod pr publish-drafts 42
+  tod pr publish-drafts 42 --comment-id 17 --reply-id 29 --action REQUEST_CHANGES --update-number 3 --comment-file comment.md`,
+	Args: cobra.ExactArgs(1),
+	RunE: func(cmd *cobra.Command, args []string) error {
+		query := url.Values{}
+		if cmd.Flags().Changed("action") {
+			action, _ := cmd.Flags().GetString("action")
+			if action != "APPROVE" && action != "REQUEST_CHANGES" {
+				return fmt.Errorf("--action must be APPROVE or REQUEST_CHANGES")
+			}
+			updateNumber, _ := cmd.Flags().GetInt("update-number")
+			if updateNumber <= 0 {
+				return fmt.Errorf("--update-number must be a positive integer")
+			}
+			query.Set("action", action)
+			query.Set("updateNumber", strconv.Itoa(updateNumber))
+		}
+		for flag, param := range map[string]string{"comment-id": "commentId", "reply-id": "replyId"} {
+			ids, _ := cmd.Flags().GetInt64Slice(flag)
+			for _, id := range ids {
+				if id <= 0 {
+					return fmt.Errorf("--%s must be a positive integer", flag)
+				}
+				query.Add(param, strconv.FormatInt(id, 10))
+			}
+		}
+		return postPullRequestFeedback(cmd, "publish-pull-request-drafts", args[0], query)
 	},
 }
 
 var prMergeCmd = &cobra.Command{
-	Use:   "merge <pr-reference>",
+	Use:   "merge <pr-reference> <merge-plan-token>",
 	Short: "Merge a pull request",
-	Args:  cobra.ExactArgs(1),
+	Long: `Merge a pull request using the mergePlanToken saved from tod pr get
+when the review began. OneDev rejects changes to the merge plan, including
+earlier layers of a stacked PR. Review any changes before trying again.`,
+	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if strings.TrimSpace(args[1]) == "" {
+			return fmt.Errorf("<merge-plan-token> must not be blank. Use the mergePlanToken saved from tod pr get")
+		}
 		commitMessage, _ := cmd.Flags().GetString("commit-message")
-		return runPullRequestOperation(cmd, "merge-pull-request", args[0], commitMessage)
+		return runPullRequestOperation(cmd, "merge-pull-request", args[0], commitMessage, url.Values{
+			"mergePlanToken": {args[1]},
+		})
 	},
 }
 
@@ -377,7 +447,7 @@ var prDiscardCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		return runPullRequestOperation(cmd, "discard-pull-request", args[0], comment)
+		return runPullRequestOperation(cmd, "discard-pull-request", args[0], comment, url.Values{})
 	},
 }
 
@@ -412,14 +482,21 @@ var prAddCommentCmd = &cobra.Command{
 var prAddCodeCommentCmd = &cobra.Command{
 	Use:   "add-code-comment <pr-reference> [content]",
 	Short: "Add a Markdown code comment to a pull request",
-	Long: `Add a Markdown comment to a line range in a text file at the pull request head.
-The file and lines can be unchanged.`,
-	Args: markdownContentArgs("file"),
+	Long: `Add a Markdown comment to a line range in a text file at a pull request update.
+Use --update-number with the number saved from tod pr get to anchor the comment
+to the code you reviewed. By default, use the latest update. The file and lines
+can be unchanged.`,
+	Example: `  tod pr add-code-comment 42 --update-number 3 --on-file app.go --from-line 12 --draft --file finding.md`,
+	Args:    markdownContentArgs("file"),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		updateNumber, _ := cmd.Flags().GetInt("update-number")
 		filePath, _ := cmd.Flags().GetString("on-file")
 		fromLine, _ := cmd.Flags().GetInt("from-line")
 		toLine, _ := cmd.Flags().GetInt("to-line")
 
+		if cmd.Flags().Changed("update-number") && updateNumber <= 0 {
+			return fmt.Errorf("--update-number must be a positive integer")
+		}
 		if filePath == "" {
 			return fmt.Errorf("--on-file is required")
 		}
@@ -439,13 +516,20 @@ The file and lines can be unchanged.`,
 		if err != nil {
 			return err
 		}
-		body, err := postComment(cmd, "add-pull-request-code-comment", url.Values{
+		query := url.Values{
 			"currentProject": {currentProject},
 			"reference":      {args[0]},
 			"filePath":       {filePath},
 			"fromLineNumber": {fmt.Sprintf("%d", fromLine)},
 			"toLineNumber":   {fmt.Sprintf("%d", toLine)},
-		}, content)
+		}
+		if updateNumber != 0 {
+			query.Set("updateNumber", strconv.Itoa(updateNumber))
+		}
+		if draft, _ := cmd.Flags().GetBool("draft"); draft {
+			query.Set("draft", "true")
+		}
+		body, err := postComment(cmd, "add-pull-request-code-comment", query, content)
 		if err != nil {
 			return err
 		}
@@ -675,9 +759,14 @@ func initPullRequestCommands() {
 	prEditCmd.Flags().Bool("auto-merge", false, "Whether or not to enable auto-merge")
 	prEditCmd.Flags().String("auto-merge-commit-message", "", "Preset commit message for auto merge")
 
-	for _, cmd := range []*cobra.Command{prApproveCmd, prRequestChangesCmd} {
-		cmd.Flags().String("summary", "", "Optional Markdown review summary")
-		cmd.Flags().String("summary-file", "", "Read the Markdown review summary from a file (use - for stdin); cannot be combined with --summary")
+	prPublishDraftsCmd.Flags().String("action", "", "Submit a review decision (APPROVE or REQUEST_CHANGES)")
+	prPublishDraftsCmd.Flags().Int("update-number", 0, "Reviewed PR update number (1-based, required with --action)")
+	prPublishDraftsCmd.MarkFlagsRequiredTogether("action", "update-number")
+	prPublishDraftsCmd.Flags().Int64Slice("comment-id", nil, "Select a draft comment by ID (repeatable)")
+	prPublishDraftsCmd.Flags().Int64Slice("reply-id", nil, "Select a draft reply by reply ID (repeatable)")
+	for _, cmd := range []*cobra.Command{prApproveCmd, prRequestChangesCmd, prPublishDraftsCmd} {
+		cmd.Flags().String("comment", "", "Post a PR comment in Markdown")
+		cmd.Flags().String("comment-file", "", "Read the PR comment from a Markdown file (use - for stdin); cannot be combined with --comment")
 	}
 	prMergeCmd.Flags().String("commit-message", "", "Optional merge commit message (must satisfy server-side validation if provided)")
 	prDiscardCmd.Flags().String("comment", "", "Optional Markdown comment explaining the discard")
@@ -685,17 +774,20 @@ func initPullRequestCommands() {
 
 	prAddCommentCmd.Flags().String("file", "", "Read the Markdown comment from a file (use - for stdin) instead of <content>")
 	prAddCodeCommentCmd.Flags().String("on-file", "", "Path of the file to comment on (required)")
+	prAddCodeCommentCmd.Flags().Int("update-number", 0, "Anchor the comment to this PR update (1-based, defaults to the latest)")
+	prAddCodeCommentCmd.Flags().Bool("draft", false, "Save a private comment for tod pr publish-drafts")
 	prAddCodeCommentCmd.Flags().String("file", "", "Read the Markdown code comment from a file (use - for stdin) instead of <content>")
 	prAddCodeCommentCmd.Flags().Int("from-line", 0, "Start line number of the comment range, 1-based (required)")
 	prAddCodeCommentCmd.Flags().Int("to-line", 0, "End line number of the comment range, 1-based (defaults to --from-line)")
 
-	addAttachmentFlag(prCreateCmd, prEditCmd, prAddCommentCmd, prEditCommentCmd, prAddCodeCommentCmd, prApproveCmd, prRequestChangesCmd)
+	addAttachmentFlag(prCreateCmd, prEditCmd, prAddCommentCmd, prEditCommentCmd, prAddCodeCommentCmd, prApproveCmd, prRequestChangesCmd, prPublishDraftsCmd)
 	prCmd.AddCommand(
 		prListCmd,
 		prGetCmd,
 		prGetDiffCmd,
 		prGetCommentsCmd,
 		prGetCodeCommentsCmd,
+		prGetDraftsCmd,
 		prGetBuildsCmd,
 		prCreateCmd,
 		prGetTitleAndDescriptionRequirementCmd,
@@ -703,6 +795,7 @@ func initPullRequestCommands() {
 		prEditCmd,
 		prApproveCmd,
 		prRequestChangesCmd,
+		prPublishDraftsCmd,
 		prMergeCmd,
 		prDiscardCmd,
 		prAddCommentCmd,

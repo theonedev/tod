@@ -121,7 +121,7 @@ Commands that take a `<ref>`/`<source ref>`/`<target ref>` argument accept
 `myproject#123`, `PROJ-123`). The subcommand (`issue`, `pr`, or `build`)
 determines the entity type.
 
-### Markdown descriptions, comments, and review summaries
+### Markdown input
 
 Use the matching file-input flag with a path to read Markdown from a file, or
 with `-` to read stdin (for example, `--description-file -`):
@@ -130,20 +130,22 @@ with `-` to read stdin (for example, `--description-file -`):
 |---------|--------------|-----------------|----------|
 | Description | `--description` | `--description-file` | `issue create`, `issue edit`, `pr create`, `pr edit` |
 | Comment | `--comment` | `--comment-file` | `issue change-state`, `issue log-work`, `pr discard` |
-| Review summary | `--summary` | `--summary-file` | `pr approve`, `pr request-changes` |
+| PR comment | `--comment` | `--comment-file` | `pr approve`, `pr request-changes`, `pr publish-drafts` |
 | Comment or reply | `<content>` argument | `--file` | `issue add-comment`, `issue edit-comment`, `pr add-comment`, `pr edit-comment`, `pr add-code-comment`, `code-comment add-reply` |
 
 The commands with named inline flags no longer accept the old `--file` flag.
 
-For `pr add-code-comment`, `--on-file <path>` selects the source file being
-commented on.
+For `pr add-code-comment`, `--on-file <path>` selects the source file.
+Use `--update-number <n>` to anchor the comment to the head of a specific
+update from `tod pr get`. The path and line numbers refer to that revision.
+Omit the flag to use the latest update.
 
 File/stdin input replaces the inline `<content>` argument or the corresponding
-`--description`, `--comment`, or `--summary` flag. Supplying both is an error,
-even if the inline value is empty. Commands that add a comment or reply accept
-attachments alone or nonblank content from either source. Descriptions, comments,
-and summaries on other operations remain optional. An inline `-` is still literal
-text. The CLI reads stdin only when you pass `-` to the matching file-input flag.
+`--description` or `--comment` flag. Supplying both is an error even if the
+inline value is empty. Commands that add a comment or reply accept attachments
+alone or nonblank content from either source. Descriptions and comments on
+other operations remain optional. An inline `-` is literal text. The CLI
+reads stdin only when you pass `-` to the matching file-input flag.
 
 Content is sent unchanged, including line endings, indentation, and trailing
 newlines. Relative input file paths are resolved from the process's current
@@ -158,8 +160,8 @@ tod issue add-comment TOD-17 --file report.md
 tod pr add-comment 42 --file - < report.md
 tod issue change-state TOD-17 Closed --comment-file resolution.md
 tod issue log-work TOD-17 2 --comment-file work-log.md
-tod pr approve 42 3 --summary-file review.md
-tod pr request-changes 42 3 --summary-file review.md
+tod pr approve 42 3 --comment-file comment.md
+tod pr request-changes 42 3 --comment-file comment.md
 tod pr discard 42 --comment-file reason.md
 tod pr add-code-comment 42 --on-file src/main.go --from-line 10 --file review.md
 tod code-comment add-reply 123 --file - <<'MARKDOWN'
@@ -172,8 +174,8 @@ MARKDOWN
 ### Attachments
 
 Use repeatable `--attach <path>` with issue and PR creation, description edits,
-general comment creation and edits, PR code comments and replies, and PR
-approval or request-changes summaries.
+general comment creation and edits, PR code comments and replies (including
+drafts), and PR comments submitted with reviews or drafts.
 The path is relative to the current directory or absolute, just like `--file`.
 
 ```bash
@@ -181,7 +183,7 @@ tod issue create 'Login fails' --description 'See ![Login form](attachment:scree
 tod pr add-code-comment 42 --on-file app.go --from-line 12 --file review.md --attach trace.log
 tod issue edit-comment 17 --attach 'console output.txt'
 tod code-comment add-reply 123 --file reply.md --attach screenshot.png
-tod pr request-changes 42 3 --summary-file review.md --attach test-results.txt
+tod pr request-changes 42 3 --comment-file comment.md --attach test-results.txt
 ```
 
 Use the exact flag path in a Markdown destination. For spaces, use angle brackets,
@@ -240,25 +242,58 @@ review the full diff through that update. The server applies the project's
 inherited AI review exclusions and skips renames if either path is excluded.
 Use the saved update number when submitting the decision.
 
+For open PRs, save `mergePlanToken` from the same `tod pr get` response.
+Pass it immediately after the PR reference in `tod pr merge <ref> <merge-plan-token>`.
+OneDev checks the ordered PRs, source heads, target branch names and merge
+strategies under lock, including earlier layers of a stack. If the plan
+changed, review it again before merging.
+
+### Draft feedback
+
+Use `--draft` to save private code comments and replies on OneDev. Without
+it, feedback is published immediately unless the parent comment is a draft.
+The following example publishes one finding and one reply with a review
+of update 3. Replace `17` and `29` with the `id` returned by each creation
+command. The reply ID differs from the parent thread ID (`12` here).
+
+```bash
+tod pr add-code-comment 42 --draft --update-number 3 --on-file app.go --from-line 12 --file finding.md
+tod code-comment add-reply 12 --draft --file reply.md
+tod pr get-drafts 42
+tod pr publish-drafts 42 --comment-id 17 --reply-id 29 --action REQUEST_CHANGES --update-number 3 --comment-file comment.md
+```
+
+`tod pr publish-drafts 42` publishes **all your drafts on PR 42** without
+a review decision. To select drafts, repeat `--comment-id` and `--reply-id`.
+When publishing a reply to a draft comment, include the parent too.
+If a selected ID is missing or there are no drafts, nothing is published.
+For a review decision, pass `--action` and `--update-number` together.
+The reviewed update must still be the latest.
+Use `--comment` or `--comment-file` to post a PR comment in the same activity.
+
+### Commands
+
 | Command | Description |
 |---------|-------------|
 | `tod pr list` | Query pull requests. Flags: `--project`, `--query`, `--offset`, `--count`. |
 | `tod pr get <ref>` | Pull request details, including updates, reviews, the comparison base and head. Fetch comments separately. |
 | `tod pr get-diff <ref> [--since-update <n>] [--until-update <n>] [--for-code-review]` | Print a unified diff. Use `--for-code-review` to omit excluded files. |
 | `tod pr get-comments <ref>` | List general comments on a pull request. |
-| `tod pr get-code-comments <ref>` | List code comments and replies. Each comment's `filePath` and one-based, inclusive range from `fromLineNumber` to `toLineNumber` refer to its original `commitHash`, which may differ from the PR head. |
+| `tod pr get-code-comments <ref>` | List published code comments and replies. Each comment's `filePath` and one-based, inclusive range from `fromLineNumber` to `toLineNumber` refer to its original `commitHash`, which may differ from the PR head. |
+| `tod pr get-drafts <ref>` | List your draft code comments and replies in publication order, including `commentId`, `replyId` for replies, original location and content. |
+| `tod pr publish-drafts <ref>` | Publish drafts together. Select with repeatable `--comment-id` and `--reply-id` or omit both for all your drafts. To review, pass `--action APPROVE` or `--action REQUEST_CHANGES` with `--update-number <n>`. Include a PR comment with `--comment` or `--comment-file` and repeatable `--attach`. |
 | `tod pr get-builds <ref>` | List builds of a pull request. |
 | `tod pr create <title>` | Create a pull request. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--description` or `--description-file` (use `-` for stdin), `--source-project`, `--target-project`, `--assignee`, `--reviewer`, `--label`, `--merge-strategy`. |
 | `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr edit <ref>` | Edit a pull request. Flags: `--title`, `--description` or `--description-file` (use `-` for stdin), `--assignee`, `--add-reviewer`, `--remove-reviewer`, `--label`, `--merge-strategy`, `--auto-merge`, `--auto-merge-commit-message`. |
-| `tod pr approve <ref> <update-number>` | Approve the reviewed update using the saved `updates[-1].number`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
-| `tod pr request-changes <ref> <update-number>` | Request changes using the saved `updates[-1].number`. Also accepts `tod pr request-for-changes <ref> <update-number>`. Flags: `--summary` (Markdown review summary) or `--summary-file` (use `-` for stdin). |
-| `tod pr merge <ref>` | Merge a pull request. Flag: `--commit-message`. |
+| `tod pr approve <ref> <update-number>` | Approve the reviewed update using the saved `updates[-1].number`. Include a PR comment with `--comment` or `--comment-file` (use `-` for stdin). |
+| `tod pr request-changes <ref> <update-number>` | Request changes using the saved `updates[-1].number`. Also accepts `tod pr request-for-changes <ref> <update-number>`. Include a PR comment with `--comment` or `--comment-file` (use `-` for stdin). |
+| `tod pr merge <ref> <merge-plan-token>` | Merge the reviewed plan. Optionally supply `--commit-message <message>`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
 | `tod pr edit-comment <comment-id> [content]` | Edit a comment by ID from `tod pr get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
-| `tod pr add-code-comment <ref> [content]` | Comment on any line range in a text file at the PR head, including unchanged files. Flags: `--on-file` (source path, required), `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input instead of inline content; use `-` for stdin). |
+| `tod pr add-code-comment <ref> [content]` | Comment on any text file, including unchanged files. Use `--update-number <n>` to select a PR update (1-based, defaults to latest). Specify `--on-file` and `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input, `-` for stdin), and `--draft` to save privately. |
 | `tod pr checkout <ref>` | Check out the pull request into the working directory and update already retrieved submodules. Flag: `--for-write`. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |
 | `tod pr get-query-description` | Print the OneDev pull request query DSL description (syntax reference for `--query` of `pr list`). |
@@ -306,10 +341,23 @@ Use the numeric thread ID from a standalone code comment task or the `id`
 returned by `tod pr get-code-comments <pr-reference>`. These commands work
 without a checkout. Reply IDs identify individual messages within a thread.
 
+Deletion applies to both published messages and drafts and prints nothing
+on success. For a published reply, use its `id` in the thread's `replies`.
+For drafts, use `tod pr get-drafts <pr-reference>`. On a draft reply,
+`replyId` identifies the reply and `commentId` identifies the entire thread.
+
+Pass multiple IDs as separate arguments, for example
+`tod code-comment delete 12 15` or `tod code-comment delete-reply 31 42`.
+Both commands validate all IDs first, then delete each distinct ID in order.
+If a request fails, the command stops and reports how many deletions succeeded.
+Earlier deletions remain in effect.
+
 | Command | Description |
 |---------|-------------|
 | `tod code-comment get <comment-id>` | Read a published thread, including project, link, content, author, resolution status and published replies with IDs. As in `tod pr get-code-comments`, the file path and line range refer to the original `commitHash`. |
-| `tod code-comment add-reply <comment-id> [content]` | Add a Markdown reply inline or with `--file` (use `-` for stdin). |
+| `tod code-comment add-reply <comment-id> [content]` | Add a Markdown reply inline or with `--file` (use `-` for stdin). Use `--draft` for a private PR reply. Standalone threads require immediate replies. |
+| `tod code-comment delete <comment-id> [comment-id...]` | Delete the specified threads, including all replies. |
+| `tod code-comment delete-reply <reply-id> [reply-id...]` | Delete only the specified replies, leaving their parent comments intact. |
 | `tod code-comment resolve <comment-id>` | Mark a code comment as resolved. |
 | `tod code-comment unresolve <comment-id>` | Mark a code comment as unresolved. |
 

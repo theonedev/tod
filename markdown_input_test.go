@@ -47,8 +47,9 @@ func TestMarkdownCommandInput(t *testing.T) {
 		{"PR comment", prAddCommentCmd, []string{"TOD-17"}, "", "file", "add-pull-request-comment"},
 		{"PR comment edit", prEditCommentCmd, []string{"17"}, "", "file", "edit-pull-request-comment"},
 		{"PR code comment", prAddCodeCommentCmd, []string{"TOD-17", "--on-file", "src/main.go", "--from-line", "3"}, "", "file", "add-pull-request-code-comment"},
-		{"PR approval", prApproveCmd, []string{"ACME-42", "2"}, "summary", "summary-file", "approve-pull-request"},
-		{"PR changes", prRequestChangesCmd, []string{"acme/project#42", "3"}, "summary", "summary-file", "request-changes-on-pull-request"},
+		{"PR approval", prApproveCmd, []string{"ACME-42", "2"}, "comment", "comment-file", "approve-pull-request"},
+		{"PR changes", prRequestChangesCmd, []string{"acme/project#42", "3"}, "comment", "comment-file", "request-changes-on-pull-request"},
+		{"PR drafts", prPublishDraftsCmd, []string{"acme/project#42"}, "comment", "comment-file", "publish-pull-request-drafts"},
 		{"PR discard", prDiscardCmd, []string{"TOD-17"}, "comment", "comment-file", "discard-pull-request"},
 		{"code reply", codeCommentAddReplyCmd, []string{"17"}, "", "file", "add-code-comment-reply"},
 	}
@@ -200,6 +201,8 @@ func cloneTestCommand(t *testing.T, original *cobra.Command) *cobra.Command {
 			cmd.Flags().Int(flag.Name, value, flag.Usage)
 		case "stringArray":
 			cmd.Flags().StringArray(flag.Name, nil, flag.Usage)
+		case "int64Slice":
+			cmd.Flags().Int64Slice(flag.Name, nil, flag.Usage)
 		case "bool":
 			value, err := strconv.ParseBool(flag.DefValue)
 			if err != nil {
@@ -215,6 +218,7 @@ func cloneTestCommand(t *testing.T, original *cobra.Command) *cobra.Command {
 		default:
 			t.Fatalf("unsupported flag type: %s", flag.Value.Type())
 		}
+		cmd.Flags().Lookup(flag.Name).Annotations = flag.Annotations
 	})
 	return cmd
 }
