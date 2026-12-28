@@ -77,7 +77,6 @@ These commands always require a local repository:
 
 | Command | Required repository context |
 |---------|-----------------------------|
-| `tod stack` | A local Git worktree. Stack commands work offline and share metadata across linked worktrees. |
 | `tod issue checkout <ref>` | The issue's project. |
 | `tod pr checkout <ref>` | The PR's source or target project; checkout switches to its source project when needed. |
 | `tod issue current-reference` | A Git branch whose name identifies the issue number. |
@@ -109,7 +108,6 @@ Top-level groups:
 
 - [`tod issue`](#tod-issue)
 - [`tod pr`](#tod-pr)
-- [`tod stack`](#tod-stack)
 - [`tod code-comment`](#tod-code-comment)
 - [`tod build`](#tod-build)
 - [`tod project`](#tod-project)
@@ -297,40 +295,6 @@ Use `--comment` or `--comment-file` to post a PR comment in the same activity.
 | `tod pr checkout <ref>` | Check out the pull request into the working directory and update already retrieved submodules. Flag: `--for-write`. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |
 | `tod pr get-query-description` | Print the OneDev pull request query DSL description (syntax reference for `--query` of `pr list`). |
-
-## `tod stack`
-
-Manage local branch stacks without a OneDev login. Each command accepts
-`--working-dir <directory>`. An optional branch defaults to the current checkout.
-
-| Command | Behavior |
-| --- | --- |
-| `trunk list` | List configured trunks. |
-| `trunk add <branch> [branch...]` | Mark local branches as trunks and split the stacks at those branches. |
-| `trunk remove <branch> [branch...]` | Unmark trunks and forget the stacks they anchor. Keep the local branches. |
-| `add <branch> [--parent <branch>]` | Start a stack under a configured trunk, extend a stack, or repair a recorded fork after a manual rebase. New branches start at the parent tip. |
-| `list` | Show every stack as a separate tree with rebase status. |
-| `view [branch]` | Show the selected stack and its rebase status. `show` is an alias for `view`. |
-| `rebase [branch]` | Restack the selected stack. `--upstack` selects the branch and its descendants within the stack. `--downstack` selects the branch and its ancestors within the stack. Both flags together select only the branch. Alias `restack`. |
-| `rebase --continue`, `rebase --abort` | Resume after staging conflict resolutions in the reported worktree, or restore the original branch tips and checkout. Either command works from any linked worktree. |
-| `remove <branch>` | Remove a landed layer from the stack and reconnect its children. Keep the local Git branch. |
-| `unstack [branch]` | Forget the selected stack and keep its local branches. |
-
-Run `tod stack trunk add main`, `tod stack add core --parent main`, and
-`tod stack add api --parent core` to register `main → core → api`. Running
-`tod stack trunk add api` marks `api` as a trunk. A later
-`tod stack add web --parent api` starts the independent stack `api → web`.
-Use `tod stack rebase core` for the upstream stack and `tod stack rebase web`
-for the downstream stack. Each checked-out branch is updated in its own worktree.
-After squash-merging `core` into `main`, run `tod stack remove core` and
-`tod stack rebase api` to replay `api` onto `main`.
-Native Git replay linearizes merged side branches, so review changes that
-were made while resolving a merge.
-
-Every stack must reach a configured trunk. With `main → core → api` and
-`api → web` registered, running `tod stack trunk remove api` forgets the
-`api → web` relationship, leaving `main → core → api` as a stack.
-Removal stops at other configured trunks, which continue to anchor their own stacks.
 
 ## `tod code-comment`
 

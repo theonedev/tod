@@ -23,6 +23,14 @@ var rootCmd = &cobra.Command{
 			return nil
 		}
 
+		// Cobra normally validates these flags after the version check in this hook.
+		if err := cmd.ValidateRequiredFlags(); err != nil {
+			return err
+		}
+		if err := cmd.ValidateFlagGroups(); err != nil {
+			return err
+		}
+
 		var err error
 		config, err = LoadConfig()
 		if err != nil {
@@ -56,7 +64,6 @@ func init() {
 	rootCmd.AddCommand(
 		issueCmd,
 		prCmd,
-		newStackCommand(),
 		codeCommentCmd,
 		buildCmd,
 		configCmd,

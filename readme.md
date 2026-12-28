@@ -16,7 +16,6 @@ AI agents via shipped skill files.
   log streaming (`tod build run --local`, `--branch`, or `--tag`).
 - **Check out issues and pull requests** locally (`tod issue checkout`,
   `tod pr checkout`), including already retrieved submodules.
-- **Manage local branch stacks** across linked Git worktrees with `tod stack`.
 - **Check and migrate `.onedev-buildspec.yml`** to the latest version
   (`tod build check-spec`).
 - **Agent skills** under [`skills/`](skills/) that teach Claude Code, Cursor,
@@ -137,15 +136,6 @@ tod issue list --query 'assignee is me and state is "Open"'
 tod build list --query 'not(successful)' --count 1
 tod build get <ref>
 tod build get-log <ref>
-
-# Create and inspect a local branch stack
-tod stack trunk add main
-tod stack add core --parent main
-tod stack add api --parent core
-tod stack view
-
-# Restack the tree after updating the local main branch
-tod stack rebase
 ```
 
 API commands also work outside a local checkout. Use qualified references for

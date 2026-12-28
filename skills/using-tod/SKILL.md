@@ -1,6 +1,6 @@
 ---
 name: using-tod
-description: Use the tod CLI to query and manage OneDev issues, pull requests, code comments, and CI builds, look up projects, or manage local Git branch stacks.
+description: Use the tod CLI to query and manage OneDev issues, pull requests, code comments, and CI builds or look up projects.
 ---
 
 # Use the tod CLI
@@ -59,11 +59,6 @@ subcommands, and `--help` on any command for its arguments and flags.
   `--tag`. Use `tod build cancel` to request cancellation.
   `tod build get-spec-schema` shows the build spec format. `tod build check-spec`
   validates the local spec and can upgrade it in place.
-- **Local branch stacks.** Use `tod stack list` or `view` to inspect branch
-  trees and rebase status. Use `trunk add` to register a trunk, `add` to extend
-  a stack, `rebase` to restack it, and `remove` to drop a landed layer while
-  keeping its branch. Stack commands work offline in a Git worktree and share
-  metadata across linked worktrees.
 - **Supporting lookups.** Use `tod get-login-name`, `tod get-valid-labels`,
   `tod get-unix-timestamp` (milliseconds), and `tod get-commit-message-requirement`
   (for a branch in the current project).
