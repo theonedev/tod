@@ -13,10 +13,10 @@ func TestGetIssueDetailForCheckoutSendsForWrite(t *testing.T) {
 			t.Fatalf("unexpected request path: %s", r.URL.Path)
 		}
 		query := r.URL.Query()
-		if query.Get("currentProject") != "acme/project" {
+		if query.Has("currentProject") {
 			t.Fatalf("unexpected currentProject: %q", query.Get("currentProject"))
 		}
-		if query.Get("reference") != "#42" {
+		if query.Get("reference") != "acme/project#42" {
 			t.Fatalf("unexpected reference: %q", query.Get("reference"))
 		}
 		if query.Get("forWrite") != "true" {
@@ -38,7 +38,7 @@ func TestGetIssueDetailForCheckoutSendsForWrite(t *testing.T) {
 		config = oldConfig
 	}()
 
-	issue, err := getIssueDetailForCheckout("#42", "acme/project", true)
+	issue, err := getIssueDetailForCheckout("acme/project#42", true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,10 +53,10 @@ func TestGetPullRequestDetailForCheckoutSendsForWriteWhenRequested(t *testing.T)
 			t.Fatalf("unexpected request path: %s", r.URL.Path)
 		}
 		query := r.URL.Query()
-		if query.Get("currentProject") != "acme/project" {
+		if query.Has("currentProject") {
 			t.Fatalf("unexpected currentProject: %q", query.Get("currentProject"))
 		}
-		if query.Get("reference") != "#43" {
+		if query.Get("reference") != "acme/project#43" {
 			t.Fatalf("unexpected reference: %q", query.Get("reference"))
 		}
 		if query.Get("forWrite") != "true" {
@@ -78,12 +78,12 @@ func TestGetPullRequestDetailForCheckoutSendsForWriteWhenRequested(t *testing.T)
 		config = oldConfig
 	}()
 
-	pr, err := getPullRequestDetailForCheckout("#43", "acme/project", true)
+	pr, err := getPullRequestDetail("acme/project#43", true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pr["targetProject"] != "acme/project" {
-		t.Fatalf("unexpected pull request target project: %#v", pr["targetProject"])
+	if pr.TargetProject != "acme/project" {
+		t.Fatalf("unexpected pull request target project: %#v", pr.TargetProject)
 	}
 }
 
@@ -105,7 +105,7 @@ func TestGetPullRequestDetailForCheckoutOmitsForWriteByDefault(t *testing.T) {
 		config = oldConfig
 	}()
 
-	if _, err := getPullRequestDetailForCheckout("#43", "acme/project", false); err != nil {
+	if _, err := getPullRequestDetail("acme/project#43", false); err != nil {
 		t.Fatal(err)
 	}
 }

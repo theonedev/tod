@@ -10,7 +10,7 @@ other agent that consumes `SKILL.md` files.
 
 | Skill | Purpose |
 |-------|---------|
-| [using-tod](using-tod/SKILL.md) | Perform general OneDev queries and actions with `tod`. |
+| [using-tod](using-tod/SKILL.md) | Query and manage OneDev entities, inspect stacks with `tod pr stack`, and check out, sync or rebase PRs. |
 | [edit-build-spec](edit-build-spec/SKILL.md) | Author and validate `.onedev-buildspec.yml`. |
 | [fix-failed-build](fix-failed-build/SKILL.md) | Fix a failed build from a prompt-provided build reference. |
 | [generate-commit-message](generate-commit-message/SKILL.md) | Compose a commit message that satisfies OneDev requirements. |

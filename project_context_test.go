@@ -5,7 +5,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -88,6 +90,69 @@ func TestAPICommandsWithoutCheckout(t *testing.T) {
 	}
 }
 
+func TestAPICommandsInCheckout(t *testing.T) {
+	setupTestGitEnvironment(t)
+	dir := createTestRepository(t, filepath.Join(t.TempDir(), "repo"), map[string]string{"file": "content"})
+	runTestGit(t, dir, "remote", "add", "origin", "https://example.test/team/app.git")
+	runTestGit(t, dir, "branch", "-M", "feature")
+
+	for _, test := range []struct {
+		command  *cobra.Command
+		args     []string
+		endpoint string
+		query    url.Values
+	}{
+		{issueGetCmd, []string{"42"}, "get-issue", url.Values{"reference": {"team/app#42"}}},
+		{prApproveCmd, []string{"#42", "3"}, "approve-pull-request", url.Values{"reference": {"team/app#42"}, "updateNumber": {"3"}}},
+		{buildCancelCmd, []string{"#42"}, "cancel-build", url.Values{"reference": {"team/app#42"}}},
+		{issueLinkCmd, []string{"42", "Blocks", "#43"}, "link-issues", url.Values{"sourceReference": {"team/app#42"}, "linkName": {"Blocks"}, "targetReference": {"team/app#43"}}},
+		{issueUnlinkCmd, []string{"OTHER-42", "Blocks", "43"}, "unlink-issues", url.Values{"sourceReference": {"OTHER-42"}, "linkName": {"Blocks"}, "targetReference": {"team/app#43"}}},
+		{prGetCmd, []string{"other/app#42"}, "get-pull-request", url.Values{"reference": {"other/app#42"}}},
+		{issueListCmd, nil, "query-issues", url.Values{"project": {"team/app"}, "offset": {"0"}, "count": {"25"}}},
+		{buildListCmd, []string{"--project", "other/app"}, "query-builds", url.Values{"project": {"other/app"}, "offset": {"0"}, "count": {"25"}}},
+		{issueCreateCmd, []string{"Fix login"}, "create-issue", url.Values{"project": {"team/app"}}},
+		{prCreateCmd, []string{"Fix login"}, "create-pull-request", url.Values{"sourceProject": {"team/app"}}},
+		{prGetCommitMessageRequirementCmd, []string{"--target-project", "upstream/app"}, "get-pull-request-commit-message-requirement", url.Values{"sourceProject": {"team/app"}, "sourceBranch": {"feature"}, "targetProject": {"upstream/app"}}},
+	} {
+		t.Run(test.endpoint, func(t *testing.T) {
+			called := false
+			stackServer(t, "", func(w http.ResponseWriter, r *http.Request) {
+				called = true
+				if r.URL.Path != "/~api/tod/"+test.endpoint || !reflect.DeepEqual(r.URL.Query(), test.query) {
+					t.Errorf("unexpected request %s, want %s %v", r.URL, test.endpoint, test.query)
+				}
+				fmt.Fprint(w, `{}`)
+			})
+			if _, _, err := runTestCommand(t, dir, test.command, test.args...); err != nil {
+				t.Fatal(err)
+			}
+			if !called {
+				t.Fatal("command did not call the server")
+			}
+		})
+	}
+}
+
+func TestMissingProjectOutsideCheckout(t *testing.T) {
+	setupTestGitEnvironment(t)
+	dir := t.TempDir()
+	for _, test := range []struct {
+		command *cobra.Command
+		args    []string
+		want    string
+	}{
+		{issueGetCmd, []string{"42"}, "qualified reference"},
+		{issueLinkCmd, []string{"APP-1", "Blocks", "#42"}, "qualified reference"},
+		{issueCreateCmd, []string{"Fix login"}, "--project"},
+		{prCreateCmd, []string{"Fix login"}, "--source-project"},
+		{buildRunCmd, []string{"ci", "--branch", "main"}, "--project"},
+	} {
+		if _, _, err := runTestCommand(t, dir, test.command, test.args...); err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("%s %v: expected error mentioning %s, got %v", test.command.Name(), test.args, test.want, err)
+		}
+	}
+}
+
 func TestCurrentProjectContext(t *testing.T) {
 	setupTestGitEnvironment(t)
 	repository := createTestRepository(t, filepath.Join(t.TempDir(), "repo"), map[string]string{"file": "content"})
@@ -159,76 +224,41 @@ func TestLocalCommandsStillRequireCheckout(t *testing.T) {
 	}
 }
 
-func TestRunJobProjectContext(t *testing.T) {
-	for _, context := range []struct{ project, currentProject string }{
-		{"acme/target", ""},
-		{"acme/target", "acme/current"},
-		{"", "acme/current"},
-	} {
-		t.Run("project="+context.project+"/current="+context.currentProject, func(t *testing.T) {
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				if r.Method != "POST" || r.URL.Path != "/~api/tod/run-job" {
-					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
-				}
-				query := r.URL.Query()
-				if query.Get("project") != context.project || query.Get("currentProject") != context.currentProject {
-					t.Errorf("unexpected project context: %v", query)
-				}
-				if context.currentProject == "" && query.Has("currentProject") {
-					t.Error("absent current project should not be sent")
-				}
-				if context.project == "" && query.Has("project") {
-					t.Error("absent explicit project should not be sent")
-				}
-				var body map[string]interface{}
-				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body["branch"] != "main" {
-					t.Errorf("unexpected job body: %v, %v", body, err)
-				}
-				fmt.Fprint(w, `{"id":1,"number":42}`)
-			}))
-			defer server.Close()
-			oldConfig := config
-			config = &Config{ServerUrl: server.URL, AccessToken: "test-token"}
-			defer func() { config = oldConfig }()
-			if _, err := runJob(context.project, context.currentProject, map[string]interface{}{"jobName": "ci", "branch": "main"}); err != nil {
-				t.Fatal(err)
-			}
-		})
-	}
-}
-
-func TestBuildRunWithoutCheckout(t *testing.T) {
+func TestBuildRunProject(t *testing.T) {
 	setupTestGitEnvironment(t)
-	for _, selector := range []string{"branch", "tag"} {
-		t.Run(selector, func(t *testing.T) {
+	dir := t.TempDir()
+	repo := createTestRepository(t, filepath.Join(dir, "repo"), map[string]string{"file": "content"})
+	runTestGit(t, repo, "remote", "add", "origin", "https://example.test/team/app.git")
+	for _, test := range []struct{ dir, selector, project, want string }{
+		{dir, "branch", "acme/project", "acme/project"},
+		{dir, "tag", "acme/project", "acme/project"},
+		{repo, "branch", "", "team/app"},
+		{repo, "branch", "acme/project", "acme/project"},
+	} {
+		t.Run(test.selector+"/"+test.want, func(t *testing.T) {
 			called := false
-			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			stackServer(t, "", func(w http.ResponseWriter, r *http.Request) {
 				called = true
 				if r.Method != "POST" || r.URL.Path != "/~api/tod/run-job" {
 					t.Errorf("unexpected request: %s %s", r.Method, r.URL)
 				}
-				if query := r.URL.Query(); query.Get("project") != "acme/project" || query.Has("currentProject") {
+				if query := r.URL.Query(); query.Get("project") != test.want || query.Has("currentProject") {
 					t.Errorf("unexpected project context: %v", query)
 				}
 				var body map[string]interface{}
-				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body[selector] != "revision" || body["jobName"] != "ci" {
+				if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body[test.selector] != "revision" || body["jobName"] != "ci" {
 					t.Errorf("unexpected job body: %v, %v", body, err)
 				}
 				// Stop after submission: this test does not exercise log streaming.
 				http.Error(w, "test submission response", http.StatusConflict)
-			}))
-			defer server.Close()
-			oldConfig := config
-			config = &Config{ServerUrl: server.URL, AccessToken: "test-token"}
-			defer func() { config = oldConfig }()
-			cmd := &cobra.Command{}
-			cmd.Flags().String("working-dir", t.TempDir(), "")
-			cmd.Flags().String("project", "acme/project", "")
-			cmd.Flags().String(selector, "revision", "")
-			cmd.Flags().StringArray("param", nil, "")
-			err := runBuildJobCommand(cmd, []string{"ci"})
+			})
+			args := []string{"ci", "--" + test.selector, "revision"}
+			if test.project != "" {
+				args = append(args, "--project", test.project)
+			}
+			_, _, err := runTestCommand(t, test.dir, buildRunCmd, args...)
 			if !called || err == nil || !strings.Contains(err.Error(), "test submission response") {
-				t.Fatalf("expected submission outside a checkout, got %v (called=%v)", err, called)
+				t.Fatalf("expected submission, got %v (called=%v)", err, called)
 			}
 		})
 	}

@@ -23,21 +23,7 @@ var issueListCmd = &cobra.Command{
 	Short: "Query issues in a project, or across projects outside a checkout",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		project, _ := cmd.Flags().GetString("project")
-		query, _ := cmd.Flags().GetString("query")
-		offset, _ := cmd.Flags().GetInt("offset")
-		count, _ := cmd.Flags().GetInt("count")
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := queryEntities("query-issues", project, currentProject, query, offset, count)
-		if err != nil {
-			return err
-		}
-		emitList(cmd, body, offset, count)
-		return nil
+		return listEntities(cmd, "query-issues")
 	},
 }
 
@@ -46,16 +32,7 @@ var issueGetCmd = &cobra.Command{
 	Short: "Get detail information of a single issue except comments",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-issue", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-issue", args[0])
 	},
 }
 
@@ -64,16 +41,7 @@ var issueGetCommentsCmd = &cobra.Command{
 	Short: "Get comments of an issue",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-issue-comments", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-issue-comments", args[0])
 	},
 }
 
@@ -90,7 +58,6 @@ Fields marked requiredOnCreate need a value.`,
 		if err != nil {
 			return err
 		}
-		project, _ := cmd.Flags().GetString("project")
 		fields, _ := cmd.Flags().GetStringArray("field")
 		iterations, _ := cmd.Flags().GetStringArray("iteration")
 		ownEstimatedTime, _ := cmd.Flags().GetFloat64("own-estimated-time")
@@ -114,20 +81,16 @@ Fields marked requiredOnCreate need a value.`,
 			payload["confidential"] = confidential
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		project, err := requireProjectFor(cmd)
 		if err != nil {
 			return err
 		}
 
-		body, err := postDescription(cmd, "create-issue", url.Values{
-			"project":        {project},
-			"currentProject": {currentProject},
-		}, payload)
+		body, err := postDescription(cmd, "create-issue", url.Values{"project": {project}}, payload)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -166,20 +129,16 @@ var issueEditCmd = &cobra.Command{
 			payload["confidential"] = confidential
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 
-		body, err := postDescription(cmd, "edit-issue", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}, payload)
+		body, err := postDescription(cmd, "edit-issue", url.Values{"reference": {ref}}, payload)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -203,21 +162,37 @@ var issueChangeStateCmd = &cobra.Command{
 			payload["comment"] = comment
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 
-		body, err := postJSON("change-issue-state", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}, payload)
+		body, err := postJSON("change-issue-state", url.Values{"reference": {ref}}, payload)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
+}
+
+func issueLinkQuery(cmd *cobra.Command, args []string) (url.Values, error) {
+	var project string
+	if shortReference.MatchString(args[0]) || shortReference.MatchString(args[2]) {
+		var err error
+		project, err = currentProjectFor(cmd)
+		if err != nil {
+			return nil, err
+		}
+	}
+	source, err := qualifyReference(args[0], project)
+	if err != nil {
+		return nil, err
+	}
+	target, err := qualifyReference(args[2], project)
+	if err != nil {
+		return nil, err
+	}
+	return url.Values{"sourceReference": {source}, "linkName": {args[1]}, "targetReference": {target}}, nil
 }
 
 var issueLinkCmd = &cobra.Command{
@@ -228,22 +203,15 @@ var issueLinkCmd = &cobra.Command{
 Run 'tod issue get-valid-links' for valid link names.`,
 	Args: cobra.ExactArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		query, err := issueLinkQuery(cmd, args)
 		if err != nil {
 			return err
 		}
-
-		body, err := apiGetBytes("link-issues", url.Values{
-			"currentProject":  {currentProject},
-			"sourceReference": {args[0]},
-			"linkName":        {args[1]},
-			"targetReference": {args[2]},
-		})
+		body, err := apiGetBytes("link-issues", query)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -255,22 +223,15 @@ var issueUnlinkCmd = &cobra.Command{
 Run 'tod issue get-valid-links' for valid link names.`,
 	Args: cobra.ExactArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		query, err := issueLinkQuery(cmd, args)
 		if err != nil {
 			return err
 		}
-
-		body, err := apiPostBytes("unlink-issues", url.Values{
-			"currentProject":  {currentProject},
-			"sourceReference": {args[0]},
-			"linkName":        {args[1]},
-			"targetReference": {args[2]},
-		})
+		body, err := apiPostBytes("unlink-issues", query)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -286,19 +247,15 @@ var issueAddCommentCmd = &cobra.Command{
 			return err
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		body, err := postComment(cmd, "add-issue-comment", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}, content)
+		body, err := postComment(cmd, "add-issue-comment", url.Values{"reference": {ref}}, content)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -318,8 +275,7 @@ query syntax reference for this server.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -338,20 +294,15 @@ The description is fetched from the OneDev server endpoint
 /~api/tod/get-valid-issue-fields.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		project, _ := cmd.Flags().GetString("project")
-		if project == "" {
-			var err error
-			project, err = currentProjectFor(cmd)
-			if err != nil {
-				return err
-			}
+		project, err := projectFor(cmd)
+		if err != nil {
+			return err
 		}
 		body, err := apiGetBytes("get-valid-issue-fields", url.Values{"project": {project}})
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -370,8 +321,7 @@ The description is fetched from the OneDev server endpoint
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -410,20 +360,23 @@ var issueCreateBranchCmd = &cobra.Command{
 	Short: "Create the issue branch on the server if it does not exist",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		body, err := apiPostBytes("ensure-issue-branch", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		})
+		body, err := apiPostBytes("ensure-issue-branch", url.Values{"reference": {ref}})
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
+}
+
+type issueCheckoutResult struct {
+	Project   string `json:"project"`
+	Reference string `json:"reference"`
+	Branch    string `json:"branch"`
+	Error     string `json:"error,omitempty"`
 }
 
 var issueCheckoutCmd = &cobra.Command{
@@ -433,11 +386,21 @@ var issueCheckoutCmd = &cobra.Command{
 	RunE: func(cmd *cobra.Command, args []string) error {
 		wd := workingDirOf(cmd)
 		forWrite, _ := cmd.Flags().GetBool("for-write")
-		logger := cliLogger("[checkout] ")
-		if err := checkoutIssue(wd, args[0], forWrite, logger); err != nil {
-			return fmt.Errorf("failed to checkout issue: %v", err)
+		logger := cliLogger(cmd, "[checkout] ")
+		result, err := checkoutIssue(wd, args[0], forWrite, logger)
+		if err != nil {
+			err = fmt.Errorf("failed to check out issue: %w", err)
 		}
-		logger.Printf("Checked out issue %s successfully", args[0])
+		if result != nil && wantsJSON(cmd) {
+			if err != nil {
+				result.Error = err.Error()
+			}
+			return writeJSONResult(cmd, result, err)
+		}
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "Checked out issue %s on branch %s\n", args[0], result.Branch)
 		return nil
 	},
 }
@@ -457,21 +420,19 @@ var issueLogWorkCmd = &cobra.Command{
 			return err
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 
 		body, err := postText("log-work", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-			"spentHours":     {fmt.Sprintf("%d", hours)},
+			"reference":  {ref},
+			"spentHours": {fmt.Sprintf("%d", hours)},
 		}, comment)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -506,11 +467,12 @@ func initIssueCommands() {
 	issueLogWorkCmd.Flags().String("comment", "", "Optional Markdown comment for the work log entry")
 	issueLogWorkCmd.Flags().String("comment-file", "", "Read the Markdown comment from a file (use - for stdin); cannot be combined with --comment")
 	issueAddCommentCmd.Flags().String("file", "", "Read the Markdown comment from a file (use - for stdin) instead of <content>")
+	issueCheckoutCmd.Flags().Bool("json", false, "Print the project, issue reference and branch as JSON")
 	issueCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the issue branch")
 	issueGetValidFieldsCmd.Flags().String("project", "", "Project to inspect (defaults to current project, or all fields outside a checkout)")
 
 	addAttachmentFlag(issueCreateCmd, issueEditCmd, issueAddCommentCmd, issueEditCommentCmd)
-	issueCmd.AddCommand(
+	addJSONCommands(issueCmd,
 		issueListCmd,
 		issueGetCmd,
 		issueGetCommentsCmd,
@@ -518,15 +480,17 @@ func initIssueCommands() {
 		issueEditCmd,
 		issueChangeStateCmd,
 		issueLinkCmd,
-		issueUnlinkCmd,
 		issueAddCommentCmd,
 		issueEditCommentCmd,
 		issueLogWorkCmd,
+		issueGetValidFieldsCmd,
+		issueGetValidLinksCmd,
+	)
+	issueCmd.AddCommand(
+		issueUnlinkCmd,
 		issueCreateBranchCmd,
 		issueCheckoutCmd,
 		issueCurrentReferenceCmd,
 		issueGetQueryDescriptionCmd,
-		issueGetValidFieldsCmd,
-		issueGetValidLinksCmd,
 	)
 }

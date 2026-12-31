@@ -1,6 +1,6 @@
 ---
 name: using-tod
-description: Use the tod CLI to query and manage OneDev issues, pull requests, code comments, and CI builds or look up projects.
+description: Use the tod CLI to query and manage OneDev issues, pull requests, server-backed PR stacks, code comments, and CI builds or look up projects.
 ---
 
 # Use the tod CLI
@@ -63,6 +63,39 @@ subcommands, and `--help` on any command for its arguments and flags.
   `tod get-unix-timestamp` (milliseconds), and `tod get-commit-message-requirement`
   (for a branch in the current project).
 
+## Stacked pull requests
+
+- Use `tod pr stack` for published relationships and `tod pr get` for the
+  merge path and token. Rely on tod for graph discovery and Git safety.
+  Use `--help` for syntax and examples. A workspace assignment covers one
+  issue or PR. Related PRs are context. Review the selected PR's diff and
+  check which ancestors a merge will land.
+- `tod pr checkout <pr>`, `tod pr sync [pr]` and `tod pr rebase [pr]` default
+  to one PR. Add `--parents`, `--subtree` or `--all` only when requested.
+  Checkout creates missing branches and switches to the selection. Sync
+  refreshes existing branches and keeps the checkout. Only inspection and
+  expanded scopes require stack support.
+- For review, checkout leaves HEAD detached for closed PRs and fork PRs
+  viewed from the target project. For edits, `--for-write` checks source
+  project write access and can switch the remote to a fork. With a scope
+  flag, checkout requires an open same-project PR in a valid stack and
+  `--for-write` checks the shared project without switching remotes.
+- Preview with `tod pr rebase --dry-run`. Pass `--json` again on
+  continuation or offline abort for structured results. Report published
+  changes, local blockers and the final checkout.
+- Starting or continuing a rebase can publish immediately. Check the
+  saved selection and scope before continuing. For preparation only, edit a
+  matching paused operation and hand off the worktree, PR, scope, paths,
+  `tod pr rebase --continue` and offline `tod pr rebase --abort`. Stop at
+  handoff for preparation or review. Without a matching pause, obtain
+  authorization before starting.
+- Publish only what the user or automated prompt authorized. Pushing commits
+  and using `--ignore-local-changes` each require explicit authorization.
+  A push or merge does not authorize a separate rebase, sync or cleanup.
+  To publish a stack, push with Git and open PRs parent first. For each
+  child, use `tod pr create <title> --target-branch <parent-source-branch>`.
+  In a fork, specify the fork as `--target-project` for every PR.
+
 ## Queries and responses
 
 - When acting as a OneDev AI user, follow requests in issue comments, PR
@@ -74,9 +107,16 @@ subcommands, and `--help` on any command for its arguments and flags.
   for `issue`, `pr`, `build`, or `project` lists.
 - Lists default to 25 results. If a page is full and you need every match,
   repeat the query with `--offset` advanced by `--count` until a page is short.
-- API commands generally print the server response. Issue, PR, and build
-  mutations typically return identifiers and links. Use `get`, `get-comments`,
-  or `get-code-comments` when you need the full details.
+- Use `--json` for structured results from `pr stack`, `pr checkout`,
+  `pr sync`, `pr rebase`, `issue checkout`, `build run` and `build check-spec`.
+  Entity queries, reports and mutations returning identifiers already
+  produce JSON and accept the same flag. Use `get` for full details.
+- Parse stdout separately from stderr, which carries progress, live build
+  logs and diagnostics. Check the exit status and read any partial JSON
+  even on failure. For `build run --json`, check the final `status` for
+  `SUCCESSFUL`. For `build check-spec --json`, inspect `valid` and `updated`.
+- Omit `--json` for single values, text, diffs, logs, YAML, commands
+  with no result and file downloads, including `--artifact`.
 
 ## Project and reference context
 
@@ -91,7 +131,7 @@ subcommands, and `--help` on any command for its arguments and flags.
   then all accessible projects. Outside a checkout, use `--project` for issue
   creation and branch/tag builds, and `--source-project` and `--source-branch`
   for PR creation and its requirement queries.
-- Checkout and current-reference commands, `tod project current`,
+- Checkout, `tod pr sync`, current-reference commands, `tod project current`,
   `tod remote`, top-level `tod get-commit-message-requirement`,
   `tod build check-spec`, and `tod build run --local` need a local
   OneDev repository. `tod build run --local` infers the project from the

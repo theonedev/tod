@@ -27,8 +27,7 @@ var codeCommentGetCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -53,8 +52,7 @@ var codeCommentAddReplyCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -126,8 +124,7 @@ func changeCodeCommentStatus(cmd *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	emit(body)
-	return nil
+	return emit(cmd, body)
 }
 
 func parseCommentId(raw string) (string, error) {
@@ -147,12 +144,14 @@ func initCodeCommentCommands() {
 	codeCommentAddReplyCmd.Flags().Bool("draft", false, "Save a private reply on a pull request for tod pr publish-drafts")
 	codeCommentAddReplyCmd.Flags().String("file", "", "Read the Markdown reply from a file (use - for stdin) instead of <content>")
 
-	codeCommentCmd.AddCommand(
+	addJSONCommands(codeCommentCmd,
 		codeCommentGetCmd,
 		codeCommentAddReplyCmd,
-		codeCommentDeleteCmd,
-		codeCommentDeleteReplyCmd,
 		codeCommentResolveCmd,
 		codeCommentUnresolveCmd,
+	)
+	codeCommentCmd.AddCommand(
+		codeCommentDeleteCmd,
+		codeCommentDeleteReplyCmd,
 	)
 }

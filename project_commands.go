@@ -29,8 +29,7 @@ var projectListCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -57,8 +56,7 @@ var projectGetCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -78,8 +76,7 @@ query syntax reference for this server.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -90,10 +87,9 @@ func initProjectCommands() {
 	projectListCmd.Flags().Int("offset", 0, "start position for the query (optional, defaults to 0)")
 	projectListCmd.Flags().Int("count", DefaultQueryCount, fmt.Sprintf("number of projects to return (optional, defaults to %d, max %d)", DefaultQueryCount, MaxQueryCount))
 
+	addJSONCommands(projectCmd, projectListCmd, projectGetCmd)
 	projectCmd.AddCommand(
-		projectListCmd,
 		projectCurrentCmd,
-		projectGetCmd,
 		projectGetQueryDescriptionCmd,
 	)
 }

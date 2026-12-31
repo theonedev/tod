@@ -1,25 +1,50 @@
 # TOD CLI reference
 
-API commands generally write the raw OneDev server response to stdout.
-Commands that operate on local files or run builds also print status and
-progress. Commands that need to talk to OneDev require a config file with
+Commands that need to talk to OneDev require a config file with
 `server-url` and `access-token` set — `$XDG_CONFIG_HOME/tod/config` or
 `~/.config/tod/config` (run `tod config set` to create one). Set the optional
 `trust-certs-file` property to trust additional PEM certificates when
 interacting with a OneDev server using a self-signed certificate or private
 CA.
 
+## Output formats
+
+For scripts, use `--json` on any command that returns structured data.
+The format stays the same in a terminal, a pipe or a redirected file.
+Read results from stdout. Progress, live build logs, pagination hints,
+warnings and diagnostics go to stderr.
+
+| Default output | Commands | Effect of `--json` |
+|---|---|---|
+| JSON object or array | Entity `get` and `list`, comments, drafts, reviews, builds, reports, field and label lookups, and mutations returning identities | Same JSON and fields as the default |
+| Human-readable summary | `pr stack`, `pr checkout`, `pr sync`, `pr rebase`, `issue checkout`, `build run`, `build check-spec` | One JSON object per invocation |
+| Native value, text or bytes | References, branch names, timestamps, configuration, requirements, query descriptions, diffs, logs, schema YAML, downloads and artifacts | Unavailable |
+
+Commands that produce no result, such as `issue unlink` and
+`code-comment delete`, stay silent on success. Use their exit status.
+For `build get-unit-test-report`, `--json` and `--artifact` are mutually
+exclusive. Redirect artifact bytes directly to a file.
+
+```bash
+tod pr get 102 --json | jq .title
+tod pr stack 102 --json | jq .mergePath
+tod build run ci --branch main --json > build.json 2> build.log
+```
+
+Check the exit status and read any partial result even on failure.
+A failure before a result is available can leave stdout empty.
+
 ## Mutation responses
 
 Issue creation, edits, and state changes, and pull request creation, edits,
-reviews, merges, and discards return only `id`, `number`, `reference`, and
-`link`. Creating an issue/PR comment, code comment, reply, or work log returns
+reviews, merges, and discards return `id`, `number`, `reference`, and
+`link`. A successful merge can also return `rebaseErrors` for surviving PRs. Creating an issue/PR comment, code comment, reply, or work log returns
 only `id` and `link`, since these records have no number or reference of their
 own. Resolving or unresolving a code comment also returns its `id` and `link`.
 Descriptions, comment text, and other entity fields are not echoed.
 
-Build submission and cancellation responses likewise contain only `id`, `number`,
-`reference`, and `link`. `tod build run` streams build logs and the final status.
+`tod build cancel` returns the build identity. `tod build run --json`
+adds the final `status` to that identity. See [build output](#build-output).
 
 Use the corresponding `get`, `get-comments`, or `get-code-comments` command
 when you need full details.
@@ -73,12 +98,19 @@ Issue, pull request, and build API commands can run outside a checkout:
   when no current project is available. `--project` cannot be combined with
   `--local`.
 
+Use a qualified PR with `tod pr stack` or `tod pr rebase` outside a
+checkout. Without a matching checkout, rebase skips local checks and sync.
+Use a matching checkout to edit conflicts.
+
 These commands always require a local repository:
 
 | Command | Required repository context |
 |---------|-----------------------------|
 | `tod issue checkout <ref>` | The issue's project. |
-| `tod pr checkout <ref>` | The PR's source or target project; checkout switches to its source project when needed. |
+| `tod pr checkout <ref>` | The PR's source or target project. For a fork, `--for-write` can switch the remote to the source project. |
+| `tod pr checkout` with a scope flag, `tod pr sync` | A remote for the selected project on the configured server. |
+| `tod pr rebase --continue` | The same worktree and server as the paused operation. |
+| `tod pr rebase --abort` | The same worktree. No configuration or network required. |
 | `tod issue current-reference` | A Git branch whose name identifies the issue number. |
 | `tod pr current-reference` | The current OneDev project and Git branch. |
 | `tod project current`, `tod remote` | A Git remote from which the OneDev project can be inferred. |
@@ -91,13 +123,11 @@ run outside a checkout or target another project with a qualified reference.
 `tod issue checkout` also creates the server branch when needed, with or
 without `--for-write`; that flag adds a write-permission check.
 
-When no current project can be inferred, API requests omit `currentProject`.
-The server reports missing context for unqualified references, issue creation
-without `--project`, and PR creation/requirement queries without a source
-project. Two checks happen locally: branch/tag builds reject a missing project,
-and PR creation/requirement queries attempt Git branch inference when
-`--source-branch` is omitted. Invalid working directories, Git configuration
-errors, and server/authentication failures remain errors.
+The CLI expands short entity references before sending a request. For
+example, in a checkout of `team/app`, both `tod issue get 42` and
+`tod issue get '#42'` send `team/app#42`. The API returns qualified
+references such as `APP-42` when the project has a key or `team/app#42`
+otherwise. These references can be reused outside the checkout.
 
 ### Command syntax
 
@@ -108,6 +138,7 @@ Top-level groups:
 
 - [`tod issue`](#tod-issue)
 - [`tod pr`](#tod-pr)
+  - [Stacked pull requests](#stacked-pull-requests)
 - [`tod code-comment`](#tod-code-comment)
 - [`tod build`](#tod-build)
 - [`tod project`](#tod-project)
@@ -207,7 +238,7 @@ replacement Markdown.
 | `tod issue edit-comment <comment-id> [content]` | Edit a comment by ID from `tod issue get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod issue log-work <ref> <hours>` | Record time spent (`<hours>` must be a positive integer). Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod issue create-branch <ref>` | Create the issue branch on the server if it does not exist, and print the branch name. No checkout required; use a qualified reference without a current project. |
-| `tod issue checkout <ref>` | Check out the issue branch into the working directory, set up remote tracking, and update already retrieved submodules. Flag: `--for-write`. |
+| `tod issue checkout <ref> [--for-write] [--json]` | Check out the issue branch, set up tracking and update retrieved submodules. JSON includes `project`, `reference` and the server `branch`. If the local checkout fails after ensuring the branch, the result also includes `error`. |
 | `tod issue current-reference` | Print the issue number inferred from the current branch (matched against `[<prefix>/]issue-<n>[-<suffix>]`). Fails if no issue number can be inferred. |
 | `tod issue get-query-description` | Print the OneDev issue query DSL description (syntax reference for `--query` of `issue list`). |
 | `tod issue get-valid-fields` | Print valid issue fields and allowed values. Uses `--project` or the current project to mark fields required for `issue create` with `requiredOnCreate: true`. Outside a checkout, omit `--project` for all server fields. |
@@ -246,6 +277,24 @@ OneDev checks the ordered PRs, source heads, target branch names and merge
 strategies under lock, including earlier layers of a stack. If the plan
 changed, review it again before merging.
 
+For open PRs, top-level `targetHeadCommitHash` is the current immediate
+target tip. Each update preserves its historical target. For a stacked PR,
+`stack.mergePath` lists the PRs that will land, parent first, and
+`stack.remaining` lists potential survivors. Check `stack.blockingAncestor`
+and `stack.errors` before acting. Review the selected PR's own diff.
+OneDev checks each ancestor's merge requirements.
+
+When a conflict blocks merging a stack, preview
+`tod pr rebase <ref> --parents --dry-run`. The corresponding rebase
+can rewrite ancestor branches. Use `tod pr rebase <ref>` for an ordinary PR.
+After changes, review again with a fresh merge plan and token.
+
+A successful merge can still report survivor rebase failures. Check
+`rebaseErrors` and stderr. For a conflicting survivor, use
+`tod pr rebase <surviving-pr>` against its new target. Never retry the
+merge to repair survivors. In a matching checkout tod may suggest separate
+sync and local branch deletion commands. It runs neither command.
+
 ### Draft feedback
 
 Use `--draft` to save private code comments and replies on OneDev. Without
@@ -281,20 +330,143 @@ Use `--comment` or `--comment-file` to post a PR comment in the same activity.
 | `tod pr get-drafts <ref>` | List your draft code comments and replies in publication order, including `commentId`, `replyId` for replies, original location and content. |
 | `tod pr publish-drafts <ref>` | Publish drafts together. Select with repeatable `--comment-id` and `--reply-id` or omit both for all your drafts. To review, pass `--action APPROVE` or `--action REQUEST_CHANGES` with `--update-number <n>`. Include a PR comment with `--comment` or `--comment-file` and repeatable `--attach`. |
 | `tod pr get-builds <ref>` | List builds of a pull request. |
-| `tod pr create <title>` | Create a pull request. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--description` or `--description-file` (use `-` for stdin), `--source-project`, `--target-project`, `--assignee`, `--reviewer`, `--label`, `--merge-strategy`. |
-| `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
-| `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags: `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
+| `tod pr create <title>` | Create a pull request. Flags include `--source-branch` (defaults to current git branch), `--target-branch`, `--description` or `--description-file` (use `-` for stdin), `--source-project`, `--target-project`, `--assignee`, `--reviewer`, `--label`, `--merge-strategy`. |
+| `tod pr get-title-and-description-requirement` | Get pull request title and description requirement. Flags include `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
+| `tod pr get-commit-message-requirement` | Get pull request commit message requirement. Flags include `--source-branch` (defaults to current git branch), `--target-branch`, `--source-project`, `--target-project`. |
 | `tod pr edit <ref>` | Edit a pull request. Flags: `--title`, `--description` or `--description-file` (use `-` for stdin), `--assignee`, `--add-reviewer`, `--remove-reviewer`, `--label`, `--merge-strategy`, `--auto-merge`, `--auto-merge-commit-message`. |
 | `tod pr approve <ref> <update-number>` | Approve the reviewed update using the saved `updates[-1].number`. Include a PR comment with `--comment` or `--comment-file` (use `-` for stdin). |
 | `tod pr request-changes <ref> <update-number>` | Request changes using the saved `updates[-1].number`. Also accepts `tod pr request-for-changes <ref> <update-number>`. Include a PR comment with `--comment` or `--comment-file` (use `-` for stdin). |
+| `tod pr stack [ref] [--json]` | Show the [published tree](#stacked-pull-requests), selected PR, merge order, survivors, and pending whole-stack rebase steps. |
+| `tod pr rebase [ref] [--json]` | Rebase published sources on OneDev. Preview with `--dry-run`. See [rebase and recovery](#rebase-and-recovery) for scope, `--ignore-local-changes`, `--continue` and offline `--abort`. |
 | `tod pr merge <ref> <merge-plan-token>` | Merge the reviewed plan. Optionally supply `--commit-message <message>`. |
 | `tod pr discard <ref>` | Discard (close without merging) a pull request. Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
 | `tod pr add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
 | `tod pr edit-comment <comment-id> [content]` | Edit a comment by ID from `tod pr get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod pr add-code-comment <ref> [content]` | Comment on any text file, including unchanged files. Use `--update-number <n>` to select a PR update (1-based, defaults to latest). Specify `--on-file` and `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input, `-` for stdin), and `--draft` to save privately. |
-| `tod pr checkout <ref>` | Check out the pull request into the working directory and update already retrieved submodules. Flag: `--for-write`. |
+| `tod pr checkout <ref> [--for-write] [--json]` | Check out a PR and update already retrieved submodules. Optionally prepare [related branches](#checkout-and-sync). |
+| `tod pr sync [ref] [--json]` | Refresh [existing local source branches](#checkout-and-sync) and preserve the current branch or detached HEAD. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |
 | `tod pr get-query-description` | Print the OneDev pull request query DSL description (syntax reference for `--query` of `pr list`). |
+
+### Stacked pull requests
+
+OneDev groups open same-project PRs by immediate targets up to a configured
+trunk. Two roots that only share a trunk belong to separate trees. A single
+eligible root is a valid tree. A closed PR has no live tree, so select an
+open survivor after landing.
+
+```bash
+git push -u origin core api web cli
+tod pr create "Extract shared service" --source-branch core
+tod pr create "Expose HTTP API" --source-branch api --target-branch core
+tod pr create "Add settings page" --source-branch web --target-branch api
+tod pr create "Add client" --source-branch cli --target-branch core
+tod pr stack team/app#102 --json
+```
+
+Target the parent's source branch with `--target-branch`. OneDev discovers
+the stack from open PRs in the same project. Use the same branch flags for
+`pr get-commit-message-requirement` and `pr get-title-and-description-requirement`.
+In a fork, pass `--target-project` with the fork's path for every PR in the
+stack. Replace `team/app#102` with the reference returned for the API PR.
+
+The tree marks the selected PR with `*` and sources behind their immediate
+targets with `[outdated]`. Pending rebase steps can include up-to-date
+descendants whose targets would move. Use `--json` to see merge blockers and
+`tod pr get <ref>` for reviews and builds. An invalid graph shows its errors.
+
+`tod pr stack`, `tod pr sync` and `tod pr rebase` can infer the PR from a
+branch with exactly one matching open same-project PR. Checkout requires
+an explicit PR. Use `--working-dir` to choose another checkout.
+
+Checkout, sync and rebase accept at most one scope flag. In this example,
+the selected PR is #102. Only inspection and expanded scopes need stack
+support and a tree rooted at a configured trunk.
+
+| Flag | Scope | Sources |
+| --- | --- | --- |
+| none | Selected PR | api |
+| `--subtree` | Selection and descendants | api, web |
+| `--parents` | Merge path through the selection | core, api |
+| `--all` | Whole tree | core, api, web, cli |
+
+### Checkout and sync
+
+```bash
+tod pr checkout 102 --for-write
+tod pr checkout 102 --parents --for-write
+tod pr sync 102 --subtree
+```
+
+`tod pr checkout` creates missing tracking branches and switches to the
+selected source if safe. `tod pr sync` refreshes existing branches and
+keeps your current checkout. Sync requires an open same-project PR.
+
+Without a scope flag, checkout also accepts closed PRs and PRs from forks.
+A closed PR or a fork PR viewed from its target project opens at the recorded
+head in detached HEAD mode. From the source project, an open fork PR uses
+its source branch. `--for-write` checks write access to the source project
+and uses the source branch, switching the remote to that project if needed.
+
+For an open same-project PR, checkout and sync fetch and verify source
+and target tracking refs. Only in-scope **source** branches can move locally.
+With a scope flag, checkout requires a valid stack and keeps the remote
+unchanged. `--for-write` checks the shared project once before any updates.
+Matching upstreams allow fast-forwards and refreshes of a rewritten head
+proven to have been published on the same PR. Ahead commits are preserved
+with a warning. A different upstream, unverified divergence, another worktree
+or unsafe checkout can block individual branches. Safe branches still proceed.
+
+### Rebase and recovery
+
+```bash
+tod pr rebase 102 --subtree --dry-run
+tod pr rebase 102 --subtree
+# If paused, edit the reported paths, then submit the resolution.
+tod pr rebase --continue
+# To cancel while paused instead, use tod pr rebase --abort.
+```
+
+By default, `tod pr rebase 102` updates only `api` against `core`.
+Rebase requires an open same-project PR. OneDev plans each invocation
+afresh and can publish immediately. In a matching checkout, tod checks all
+scheduled local sources before submission.
+A blocked preview succeeds and lists the blockers. For execution, push
+intended commits first or inspect and reconcile divergent histories.
+`--ignore-local-changes` uses only published commits and keeps local safety
+checks for resolution and sync. It cannot be combined with `--dry-run`.
+
+On conflict, tod can detach at the actual target in a clean matching
+worktree and prepare Git index stages and working files. Edit only the
+listed paths. Keep or delete a file to resolve a missing side. No local
+commit or staging is required. In the same worktree, run
+`tod pr rebase --continue` to submit the resolution or
+`tod pr rebase --abort` to restore the checkout offline. The saved operation
+retains the original PR and scope. Submitting a resolution skips the local
+commit check and can publish immediately. Broader scopes replan after each
+publication and check scheduled local sources again. If inputs
+changed, save useful edits, abort and restart. Without saved state, rerun
+the reported start command in a safe checkout.
+
+### Output
+
+`tod pr stack`, `tod pr checkout`, `tod pr sync` and `tod pr rebase` print
+human-readable results by default. Add `--json` for one JSON object on stdout,
+including with `--dry-run`, `--continue` or offline `--abort`. Pass the flag
+on each invocation that needs JSON. Warnings and errors go to stderr.
+
+```bash
+tod pr rebase 102 --parents --dry-run --json
+tod pr rebase 102 --json
+tod pr sync 102 --json
+```
+
+Read the result even on a nonzero exit. A pause or partial execution
+preserves completed work. In JSON, inspect `preflight.blockers`, `steps`,
+`pendingResolution` and `completedResolution`. Only full rebase success triggers
+automatic `sync` in a matching checkout, including on an empty plan. Check
+`branches` and `checkout` in each local result. Local failure leaves published
+updates intact. Abort discards only the current resolution edits.
 
 ## `tod code-comment`
 
@@ -333,13 +505,27 @@ Earlier deletions remain in effect.
 | `tod build get <ref>` | Detail information of a build. |
 | `tod build get-log <ref>` | Build log. |
 | `tod build get-code-problems <ref> <report-name> <severity-level>` | Found code problems for a build with or higher than the specified severity. Severity level must be one of `CRITICAL`, `HIGH`, `MEDIUM`, or `LOW`. |
-| `tod build get-unit-test-report <ref> <report-name>` | Unit test report data. Use `--artifact <path>` to download a report artifact instead. |
+| `tod build get-unit-test-report <ref> <report-name>` | Unit test report JSON. Use `--artifact <path>` alone to write the exact artifact bytes to stdout. |
 | `tod build get-changes-since-success <ref>` | Patch between the build's commit and the previous successful similar build. |
-| `tod build run <job-name>` | Run a job against a branch, tag, or local changes. Flags: exactly one of `--branch`, `--tag`, or `--local`; `--project` (branch/tag only); `-p key=value`. Streams the log. |
+| `tod build run <job-name> [--json]` | Run a job with exactly one of `--branch`, `--tag` or `--local`. Use `--project` for a branch or tag and `-p key=value` for parameters. Streams the log to stderr. |
 | `tod build cancel <ref>` | Request cancellation of an unfinished build. Requires permission to run its job. If the build has already finished, the command succeeds and returns its identity. |
 | `tod build get-spec-schema` | Print the build spec YAML definition. |
-| `tod build check-spec` | Validate (and upgrade) `.onedev-buildspec.yml` in the working directory. |
+| `tod build check-spec [--json]` | Validate and upgrade `.onedev-buildspec.yml` in the working directory. |
 | `tod build get-query-description` | Print the OneDev build query DSL description (syntax reference for `--query` of `build list`). |
+
+### Build output
+
+`tod build run` waits for completion in either format. With `--json`,
+stdout contains `id`, `number`, `reference`, `link` and `status`.
+Check `status` for `SUCCESSFUL`, `FAILED`, `CANCELLED` or `TIMED_OUT`.
+A completed build can have a failing status even when the CLI exits zero.
+If streaming fails after submission, the CLI exits nonzero and returns the
+build identity, an `error` and the last known `status` if available.
+
+`tod build check-spec --json` returns the file `path`, whether the spec
+is `valid` and whether tod `updated` the file. A rejected spec produces
+`valid: false`, an `error` and a nonzero exit. A valid spec can still
+fail to save. Check `error` and the exit status before using the file.
 
 ## `tod project`
 

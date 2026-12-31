@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"fmt"
@@ -12,9 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"sync"
 	"syscall"
 
 	"github.com/spf13/cobra"
@@ -30,21 +29,7 @@ var buildListCmd = &cobra.Command{
 	Short: "Query builds in a project, or across projects outside a checkout",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		project, _ := cmd.Flags().GetString("project")
-		query, _ := cmd.Flags().GetString("query")
-		offset, _ := cmd.Flags().GetInt("offset")
-		count, _ := cmd.Flags().GetInt("count")
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := queryEntities("query-builds", project, currentProject, query, offset, count)
-		if err != nil {
-			return err
-		}
-		emitList(cmd, body, offset, count)
-		return nil
+		return listEntities(cmd, "query-builds")
 	},
 }
 
@@ -53,16 +38,7 @@ var buildGetCmd = &cobra.Command{
 	Short: "Get detail information of a single build",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-build", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-build", args[0])
 	},
 }
 
@@ -71,19 +47,15 @@ var buildCancelCmd = &cobra.Command{
 	Short: "Request cancellation of an unfinished build",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		body, err := apiPostBytes("cancel-build", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		})
+		body, err := apiPostBytes("cancel-build", url.Values{"reference": {ref}})
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -92,11 +64,11 @@ var buildGetLogCmd = &cobra.Command{
 	Short: "Get the log for a build",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		info, err := getBuildDetail(args[0], currentProject)
+		info, err := getBuildDetail(ref)
 		if err != nil {
 			return err
 		}
@@ -107,8 +79,7 @@ var buildGetLogCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -122,21 +93,19 @@ specified severity. Severity level expects one value of CRITICAL, HIGH,
 MEDIUM, or LOW.`,
 	Args: cobra.ExactArgs(3),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 		body, err := apiGetBytes("get-build-code-problems", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-			"reportName":     {args[1]},
-			"severityLevel":  {args[2]},
+			"reference":     {ref},
+			"reportName":    {args[1]},
+			"severityLevel": {args[2]},
 		})
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -146,28 +115,30 @@ var buildGetUnitTestReportCmd = &cobra.Command{
 	Long: `Get a unit test report from a build.
 
 When --artifact is specified, the requested report artifact is downloaded
-instead of returning the report data.`,
+instead of returning the report data. Use --json for report data only.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 		artifact, _ := cmd.Flags().GetString("artifact")
-		body, err := getBuildUnitTestReport(args[0], currentProject, args[1], artifact)
+		body, err := getBuildUnitTestReport(ref, args[1], artifact)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		if artifact != "" {
+			_, err = cmd.OutOrStdout().Write(body)
+			return err
+		}
+		return emit(cmd, body)
 	},
 }
 
-func getBuildUnitTestReport(reference, currentProject, reportName, artifact string) ([]byte, error) {
+func getBuildUnitTestReport(reference, reportName, artifact string) ([]byte, error) {
 	query := url.Values{
-		"currentProject": {currentProject},
-		"reference":      {reference},
-		"reportName":     {reportName},
+		"reference":  {reference},
+		"reportName": {reportName},
 	}
 	if artifact != "" {
 		query.Set("artifactPath", artifact)
@@ -180,18 +151,15 @@ var buildGetChangesSinceSuccessCmd = &cobra.Command{
 	Short: "Get file changes since the previous successful similar build",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		build, err := getBuildDetail(args[0], currentProject)
+		build, err := getBuildDetail(ref)
 		if err != nil {
 			return err
 		}
-		previousBody, err := apiGetBytes("get-previous-successful-similar-build", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		})
+		previousBody, err := getEntityData("get-previous-successful-similar-build", ref)
 		if err != nil {
 			return err
 		}
@@ -208,9 +176,17 @@ var buildGetChangesSinceSuccessCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
+}
+
+type buildRunResult struct {
+	ID        int64  `json:"id"`
+	Number    int64  `json:"number"`
+	Reference string `json:"reference"`
+	Link      string `json:"link"`
+	Status    string `json:"status,omitempty"`
+	Error     string `json:"error,omitempty"`
 }
 
 var buildRunCmd = &cobra.Command{
@@ -220,9 +196,9 @@ var buildRunCmd = &cobra.Command{
 Exactly one of --branch, --tag, or --local must be specified.
 Use --project to run against a branch or tag without a local checkout.
 
-When --local is given, your local changes are stashed and pushed to a
-temporal ref so the server can execute the job against them without
-requiring a commit/push.`,
+With --local, tod uploads a snapshot of your working tree to a temporary
+ref. Logs stream to stderr. Use --json for the build identity and final
+status on stdout.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		return runBuildJobCommand(cmd, args)
@@ -242,8 +218,7 @@ var buildGetSpecSchemaCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -263,8 +238,7 @@ query syntax reference for this server.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -273,7 +247,7 @@ var buildCheckSpecCmd = &cobra.Command{
 	Short: "Validate and upgrade .onedev-buildspec.yml in the working directory",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		return runBuildspecCheckCommand(cmd, cliLogger("[build] "))
+		return runBuildspecCheckCommand(cmd, cliLogger(cmd, "[build] "))
 	},
 }
 
@@ -319,7 +293,6 @@ func runBuildJobCommand(cmd *cobra.Command, args []string) error {
 	branch, _ := cmd.Flags().GetString("branch")
 	tag, _ := cmd.Flags().GetString("tag")
 	local, _ := cmd.Flags().GetBool("local")
-	project, _ := cmd.Flags().GetString("project")
 
 	selected := 0
 	if branch != "" {
@@ -346,10 +319,10 @@ func runBuildJobCommand(cmd *cobra.Command, args []string) error {
 		return err
 	}
 
-	var build map[string]interface{}
+	var build *buildRunResult
 	if local {
-		logger := cliLogger("[run] ")
-		fmt.Println("Collecting local changes...")
+		logger := cliLogger(cmd, "[run] ")
+		cmd.PrintErrln("Collecting local changes...")
 		workingDir, err := localBuildWorkingDir(cmd)
 		if err != nil {
 			return err
@@ -359,12 +332,9 @@ func runBuildJobCommand(cmd *cobra.Command, args []string) error {
 			return err
 		}
 	} else {
-		currentProject, err := currentProjectFor(cmd)
+		project, err := requireProjectFor(cmd)
 		if err != nil {
 			return err
-		}
-		if project == "" && currentProject == "" {
-			return fmt.Errorf("--project is required when no current OneDev project can be inferred")
 		}
 
 		jobMap := map[string]interface{}{
@@ -386,20 +356,37 @@ func runBuildJobCommand(cmd *cobra.Command, args []string) error {
 			jobMap["params"] = paramStrings
 		}
 
-		fmt.Printf("Running job '%s' against ", jobName)
+		cmd.PrintErrf("Running job '%s' against ", jobName)
 		if branch != "" {
-			fmt.Printf("branch '%s'...\n", branch)
+			cmd.PrintErrf("branch '%s'...\n", branch)
 		} else {
-			fmt.Printf("tag '%s'...\n", tag)
+			cmd.PrintErrf("tag '%s'...\n", tag)
 		}
 
-		build, err = runJob(project, currentProject, jobMap)
+		build, err = runJob(project, jobMap)
 		if err != nil {
 			return err
 		}
 	}
 
-	return streamBuild(build)
+	err = build.streamLog(cmd)
+	if wantsJSON(cmd) {
+		if err != nil {
+			build.Error = err.Error()
+		}
+		return writeJSONResult(cmd, build, err)
+	}
+	if err != nil {
+		return err
+	}
+	message := build.statusMessage()
+	if build.Status == "SUCCESSFUL" {
+		message = wrapWithGreen(message)
+	} else {
+		message = wrapWithRed(message)
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), wrapWithBold(message))
+	return nil
 }
 
 func paramsFromFlags(cmd *cobra.Command) (ParamMap, error) {
@@ -417,46 +404,48 @@ func paramsFromFlags(cmd *cobra.Command) (ParamMap, error) {
 	return params, nil
 }
 
-func streamBuild(build map[string]interface{}) error {
-	buildId := int(build["id"].(float64))
-	buildNumber := int(build["number"].(float64))
-
-	signalChannel := make(chan os.Signal, 1)
-	signal.Notify(signalChannel, os.Interrupt, syscall.SIGTERM)
-
-	return streamBuildLog(buildId, buildNumber, signalChannel)
+type buildSpecCheckResult struct {
+	Path    string `json:"path"`
+	Valid   bool   `json:"valid"`
+	Updated bool   `json:"updated"`
+	Error   string `json:"error,omitempty"`
 }
 
 func runBuildspecCheckCommand(cmd *cobra.Command, logger *log.Logger) error {
-	fmt.Println("Checking build spec...")
-
-	if err := checkBuildSpec(workingDirOf(cmd), logger); err != nil {
-		return fmt.Errorf("failed to check build spec: %v", err)
+	cmd.PrintErrln("Checking build spec...")
+	result, err := checkBuildSpec(workingDirOf(cmd), logger)
+	if err != nil {
+		err = fmt.Errorf("failed to check build spec: %w", err)
 	}
-
-	fmt.Println("Build spec checked successfully.")
+	if result != nil && wantsJSON(cmd) {
+		if err != nil {
+			result.Error = err.Error()
+		}
+		return writeJSONResult(cmd, result, err)
+	}
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), "Build spec checked successfully.")
 	return nil
 }
 
-func runJob(project, currentProject string, jobMap map[string]interface{}) (map[string]interface{}, error) {
-	body, err := postJSON("run-job", url.Values{
-		"project":        {project},
-		"currentProject": {currentProject},
-	}, jobMap)
+func runJob(project string, jobMap map[string]interface{}) (*buildRunResult, error) {
+	body, err := postJSON("run-job", url.Values{"project": {project}}, jobMap)
 	if err != nil {
 		return nil, fmt.Errorf("failed to make API call: %v", err)
 	}
 
-	var build map[string]interface{}
+	var build buildRunResult
 	if err := json.Unmarshal(body, &build); err != nil {
 		return nil, fmt.Errorf("failed to parse JSON response: %v", err)
 	}
 
-	return build, nil
+	return &build, nil
 }
 
 func runLocalJob(jobName string, workingDir string, params map[string][]string,
-	reason string, logger *log.Logger) (map[string]interface{}, error) {
+	reason string, logger *log.Logger) (*buildRunResult, error) {
 
 	_, project, err := inferProject(workingDir)
 	if err != nil {
@@ -478,14 +467,14 @@ func runLocalJob(jobName string, workingDir string, params map[string][]string,
 		if relativeErr != nil {
 			relativePath = submoduleDir
 		}
-		fmt.Printf("Sending local changes in submodule '%s' to server...\n", relativePath)
+		logger.Printf("Sending local changes in submodule '%s' to server...\n", relativePath)
 		return pushLocalSnapshot(submoduleDir, commit, logger)
 	}, logger)
 	if err != nil {
 		return nil, err
 	}
 
-	fmt.Println("Sending local changes to server...")
+	logger.Println("Sending local changes to server...")
 	if err := pushLocalSnapshotToProject(gitRoot, project, runCommit, logger); err != nil {
 		return nil, err
 	}
@@ -498,7 +487,7 @@ func runLocalJob(jobName string, workingDir string, params map[string][]string,
 		"reason":     reason,
 	}
 
-	return runJob("", project, jobMap)
+	return runJob(project, jobMap)
 }
 
 func findGitRoot(workingDir string) (string, error) {
@@ -551,36 +540,36 @@ func findMainGitRoot(workingDir string) (string, error) {
 	}
 }
 
-func checkBuildSpec(workingDir string, logger *log.Logger) error {
+func checkBuildSpec(workingDir string, logger *log.Logger) (*buildSpecCheckResult, error) {
 	gitRoot, err := findGitRoot(workingDir)
 	if err != nil {
-		return fmt.Errorf("failed to find git root directory: %v", err)
+		return nil, fmt.Errorf("failed to find git root directory: %v", err)
 	}
 
 	branchCmd := exec.Command("git", "branch", "--show-current")
 	branchCmd.Dir = gitRoot
 	branchOutput, err := branchCmd.Output()
 	if err != nil {
-		return fmt.Errorf("failed to determine current branch: %w", err)
+		return nil, fmt.Errorf("failed to determine current branch: %w", err)
 	}
 	branch := strings.TrimSpace(string(branchOutput))
 	if branch == "" {
-		return fmt.Errorf("check-spec requires a checked-out branch (HEAD is detached)")
+		return nil, fmt.Errorf("check-spec requires a checked-out branch (HEAD is detached)")
 	}
 
 	_, project, err := inferProject(workingDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	buildSpecFile := filepath.Join(gitRoot, ".onedev-buildspec.yml")
 	if _, err := os.Stat(buildSpecFile); os.IsNotExist(err) {
-		return fmt.Errorf("build spec not found: %v", err)
+		return nil, fmt.Errorf("build spec not found: %v", err)
 	}
 
 	buildSpecContent, err := os.ReadFile(buildSpecFile)
 	if err != nil {
-		return fmt.Errorf("failed to read build spec: %v", err)
+		return nil, fmt.Errorf("failed to read build spec: %v", err)
 	}
 
 	query := url.Values{"project": {project}, "branch": {branch}}
@@ -588,38 +577,74 @@ func checkBuildSpec(workingDir string, logger *log.Logger) error {
 
 	req, err := http.NewRequest("POST", apiURL, strings.NewReader(string(buildSpecContent)))
 	if err != nil {
-		return fmt.Errorf("failed to create request: %v", err)
+		return nil, fmt.Errorf("failed to create request: %v", err)
 	}
 
 	req.Header.Set("Content-Type", "text/plain")
 
+	result := &buildSpecCheckResult{Path: buildSpecFile}
 	body, err := makeAPICall(req)
 	if err != nil {
-		return fmt.Errorf("failed to make API call: %v", err)
+		if failure, ok := err.(*apiError); ok && failure.status == http.StatusNotAcceptable {
+			return result, fmt.Errorf("%s", failure.body)
+		}
+		return nil, err
 	}
 
-	// Only write the file if the content has changed
+	result.Valid = true
 	if string(body) != string(buildSpecContent) {
 		logger.Printf("Writing updated build spec to file: %s", buildSpecFile)
-		err = os.WriteFile(buildSpecFile, body, 0644)
-		if err != nil {
-			return fmt.Errorf("failed to write updated build spec: %v", err)
+		if err := os.WriteFile(buildSpecFile, body, 0644); err != nil {
+			return result, fmt.Errorf("failed to write updated build spec: %w", err)
 		}
+		result.Updated = true
 	}
-
-	return nil
+	return result, nil
 }
 
-func streamBuildLog(buildId int, buildNumber int, signalChannel <-chan os.Signal) error {
-	buildFinished := false
-	var mutex sync.Mutex
+func (build *buildRunResult) statusMessage() string {
+	return fmt.Sprintf("Build #%d is %s", build.Number, strings.ToLower(build.Status))
+}
+
+func (build *buildRunResult) streamLog(cmd *cobra.Command) error {
+	ctx, cancel := context.WithCancelCause(cmd.Context())
+	defer cancel(nil)
+	signals := make(chan os.Signal, 1)
+	signal.Notify(signals, os.Interrupt, syscall.SIGTERM)
+	defer signal.Stop(signals)
+
+	go func() {
+		select {
+		case <-ctx.Done():
+			return
+		case <-signals:
+			cmd.PrintErrln("Cancelling build...")
+			url := fmt.Sprintf("%s/~api/job-runs/%d", config.ServerUrl, build.ID)
+			req, err := http.NewRequestWithContext(ctx, http.MethodDelete, url, nil)
+			if err == nil {
+				_, err = makeAPICall(req)
+			}
+			if err != nil {
+				cancel(fmt.Errorf("failed to cancel build: %w", err))
+			}
+		}
+	}()
+
+	err := build.readLog(ctx, cmd)
+	if cause := context.Cause(ctx); cause != nil {
+		return cause
+	}
+	return err
+}
+
+func (build *buildRunResult) readLog(ctx context.Context, cmd *cobra.Command) error {
 	targetUrl, err := url.Parse(config.ServerUrl)
 	if err != nil {
 		return fmt.Errorf("failed to parse server url: %v", err)
 	}
-	targetUrl.Path = fmt.Sprintf("~api/streaming/build-logs/%d", buildId)
+	targetUrl.Path = fmt.Sprintf("~api/streaming/build-logs/%d", build.ID)
 
-	req, err := http.NewRequest("GET", targetUrl.String(), nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, targetUrl.String(), nil)
 	if err != nil {
 		return fmt.Errorf("failed to stream build log: %v", err)
 	}
@@ -639,42 +664,6 @@ func streamBuildLog(buildId int, buildNumber int, signalChannel <-chan os.Signal
 	if err != nil {
 		return fmt.Errorf("failed to stream build log: %v", err)
 	}
-
-	go func() {
-		<-signalChannel
-		mutex.Lock()
-		defer mutex.Unlock()
-		if !buildFinished {
-			fmt.Println("Cancelling build...")
-			client, err := newHTTPClient(config)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "Failed to cancel build:", err)
-				return
-			}
-
-			targetUrl := fmt.Sprintf("%s/~api/job-runs/%d", config.ServerUrl, buildId)
-
-			req, err := http.NewRequest("DELETE", targetUrl, nil)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "Failed to cancel build:", err)
-				return
-			}
-			req.Header.Set("Authorization", "Bearer "+config.AccessToken)
-
-			resp, err := client.Do(req)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "Failed to cancel build:", err)
-				return
-			}
-			defer resp.Body.Close()
-
-			err = checkResponse(resp)
-			if err != nil {
-				fmt.Fprintln(os.Stderr, "Failed to cancel build:", err)
-				os.Exit(1)
-			}
-		}
-	}()
 
 	for {
 		var len int32
@@ -719,7 +708,7 @@ func streamBuildLog(buildId int, buildNumber int, signalChannel <-chan os.Signal
 
 				line += message
 			}
-			fmt.Println(line)
+			cmd.PrintErrln(line)
 		} else if len < 0 {
 			buildStatusBytes := make([]byte, -len)
 			_, err := io.ReadFull(resp.Body, buildStatusBytes)
@@ -727,27 +716,15 @@ func streamBuildLog(buildId int, buildNumber int, signalChannel <-chan os.Signal
 				return fmt.Errorf("failed to read build status: %v", err)
 			}
 
-			buildStatus := string(buildStatusBytes)
-
-			var message = "Build #" + strconv.Itoa(buildNumber) + " is " + strings.ToLower(buildStatus)
-			if buildStatus == "SUCCESSFUL" {
-				mutex.Lock()
-				buildFinished = true
-				mutex.Unlock()
-				fmt.Println(wrapWithBold(wrapWithGreen(message)))
-				break
-			} else if buildStatus == "FAILED" || buildStatus == "CANCELLED" || buildStatus == "TIMED_OUT" {
-				mutex.Lock()
-				buildFinished = true
-				mutex.Unlock()
-				fmt.Println(wrapWithBold(wrapWithRed(message)))
-				break
-			} else {
-				fmt.Println(wrapWithBold(message))
+			build.Status = string(buildStatusBytes)
+			switch build.Status {
+			case "SUCCESSFUL", "FAILED", "CANCELLED", "TIMED_OUT":
+				return nil
+			default:
+				cmd.PrintErrln(wrapWithBold(build.statusMessage()))
 			}
 		}
 	}
-	return nil
 }
 
 func wrapWithRed(message string) string {
@@ -774,6 +751,8 @@ func initBuildCommands() {
 	buildListCmd.Flags().Int("offset", 0, "start position for the query (optional, defaults to 0)")
 	buildListCmd.Flags().Int("count", DefaultQueryCount, fmt.Sprintf("number of builds to return (optional, defaults to %d, max %d)", DefaultQueryCount, MaxQueryCount))
 
+	buildRunCmd.Flags().Bool("json", false, "Print the build identity and final status as JSON")
+	buildCheckSpecCmd.Flags().Bool("json", false, "Print the spec path, validation and update results as JSON")
 	buildRunCmd.Flags().String("branch", "", "Branch to run the job against (one of --branch, --tag, or --local is required)")
 	buildRunCmd.Flags().String("project", "", "Project to run the job in (defaults to current project; only with --branch or --tag)")
 	buildRunCmd.Flags().String("tag", "", "Tag to run the job against (one of --branch, --tag, or --local is required)")
@@ -781,15 +760,18 @@ func initBuildCommands() {
 	buildRunCmd.Flags().StringArrayP("param", "p", nil, "Job parameter in form key=value (repeatable)")
 	buildGetUnitTestReportCmd.Flags().String("artifact", "", "Unit test report artifact path to download instead of report data")
 
-	buildCmd.AddCommand(
+	addJSONCommands(buildCmd,
 		buildListCmd,
 		buildGetCmd,
-		buildGetLogCmd,
+		buildCancelCmd,
 		buildGetCodeProblemsCmd,
 		buildGetUnitTestReportCmd,
+	)
+	buildGetUnitTestReportCmd.MarkFlagsMutuallyExclusive("artifact", "json")
+	buildCmd.AddCommand(
+		buildGetLogCmd,
 		buildGetChangesSinceSuccessCmd,
 		buildRunCmd,
-		buildCancelCmd,
 		buildGetSpecSchemaCmd,
 		buildCheckSpecCmd,
 		buildGetQueryDescriptionCmd,

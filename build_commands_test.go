@@ -95,10 +95,10 @@ func TestGetBuildUnitTestReport(t *testing.T) {
 					t.Fatalf("unexpected request path: %s", r.URL.Path)
 				}
 				query := r.URL.Query()
-				if query.Get("currentProject") != "acme/project" {
+				if query.Has("currentProject") {
 					t.Fatalf("unexpected currentProject: %q", query.Get("currentProject"))
 				}
-				if query.Get("reference") != "#42" {
+				if query.Get("reference") != "acme/project#42" {
 					t.Fatalf("unexpected reference: %q", query.Get("reference"))
 				}
 				if query.Get("reportName") != "junit" {
@@ -115,7 +115,7 @@ func TestGetBuildUnitTestReport(t *testing.T) {
 			config = &Config{ServerUrl: server.URL, AccessToken: "test-token"}
 			defer func() { config = oldConfig }()
 
-			body, err := getBuildUnitTestReport("#42", "acme/project", "junit", test.artifact)
+			body, err := getBuildUnitTestReport("acme/project#42", "junit", test.artifact)
 			if err != nil {
 				t.Fatal(err)
 			}

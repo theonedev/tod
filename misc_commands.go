@@ -40,8 +40,7 @@ var getLoginNameCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -54,8 +53,7 @@ var getUnixTimestampCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -88,8 +86,7 @@ The list is fetched from the OneDev server endpoint
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -124,8 +121,7 @@ Branch defaults to the current git branch when omitted.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 

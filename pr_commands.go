@@ -20,21 +20,7 @@ var prListCmd = &cobra.Command{
 	Short: "Query pull requests in a project, or across projects outside a checkout",
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		project, _ := cmd.Flags().GetString("project")
-		query, _ := cmd.Flags().GetString("query")
-		offset, _ := cmd.Flags().GetInt("offset")
-		count, _ := cmd.Flags().GetInt("count")
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := queryEntities("query-pull-requests", project, currentProject, query, offset, count)
-		if err != nil {
-			return err
-		}
-		emitList(cmd, body, offset, count)
-		return nil
+		return listEntities(cmd, "query-pull-requests")
 	},
 }
 
@@ -45,19 +31,12 @@ var prGetCmd = &cobra.Command{
 Update numbers start at 1. Save updates[-1].number when starting a review.
 Each review's optional updateNumber identifies the last update reviewed.
 Use tod pr get-diff with --for-code-review and --until-update set to the saved number.
-For open PRs, save mergePlanToken as the second argument to tod pr merge.`,
+For open PRs, targetHeadCommitHash is the live target tip. Check stack.mergePath
+and stack.remaining for stacked PRs, or stack.errors for an invalid graph.
+Save mergePlanToken as the second argument to tod pr merge.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-pull-request", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-pull-request", args[0])
 	},
 }
 
@@ -81,14 +60,11 @@ is excluded and the ending update is included.`,
 		if cmd.Flags().Changed("until-update") && until <= since {
 			return fmt.Errorf("--until-update must be greater than --since-update")
 		}
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		query := url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}
+		query := url.Values{"reference": {ref}}
 		if since != 0 {
 			query.Set("sinceUpdate", strconv.Itoa(since))
 		}
@@ -112,16 +88,7 @@ var prGetCommentsCmd = &cobra.Command{
 	Short: "Get comments of a pull request",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-pull-request-comments", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-pull-request-comments", args[0])
 	},
 }
 
@@ -133,16 +100,7 @@ Each comment includes id, commitHash, filePath, fromLineNumber, toLineNumber, us
 The one-based, inclusive line range refers to filePath at commitHash, which may differ from the PR head.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-pull-request-code-comments", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-pull-request-code-comments", args[0])
 	},
 }
 
@@ -154,16 +112,7 @@ A draft comment has a commentId. A draft reply also has a replyId and its
 commentId identifies the parent thread.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-pull-request-drafts", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-pull-request-drafts", args[0])
 	},
 }
 
@@ -172,16 +121,7 @@ var prGetBuildsCmd = &cobra.Command{
 	Short: "Get builds of a pull request",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-		body, err := getEntityData("get-pull-request-builds", args[0], currentProject)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return showEntity(cmd, "get-pull-request-builds", args[0])
 	},
 }
 
@@ -190,38 +130,20 @@ var prCreateCmd = &cobra.Command{
 	Short: "Create a new pull request",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
-		title := args[0]
-		sourceBranch, _ := cmd.Flags().GetString("source-branch")
-		targetBranch, _ := cmd.Flags().GetString("target-branch")
+		query, payload, err := proposedPullRequest(cmd)
+		if err != nil {
+			return err
+		}
+		payload["title"] = args[0]
 		description, err := readMarkdownFlag(cmd, "description")
 		if err != nil {
 			return err
 		}
-		sourceProject, _ := cmd.Flags().GetString("source-project")
-		targetProject, _ := cmd.Flags().GetString("target-project")
 		assignees, _ := cmd.Flags().GetStringArray("assignee")
 		reviewers, _ := cmd.Flags().GetStringArray("reviewer")
 		labels, _ := cmd.Flags().GetStringArray("label")
 		mergeStrategy, _ := cmd.Flags().GetString("merge-strategy")
 
-		payload := map[string]interface{}{}
-		payload["title"] = title
-
-		if sourceBranch == "" {
-			branch, err := currentBranch(workingDirOf(cmd))
-			if err != nil {
-				return err
-			}
-			if branch == "" {
-				return fmt.Errorf("--source-branch is required: could not detect current branch (detached HEAD)")
-			}
-			sourceBranch = branch
-		}
-		payload["sourceBranch"] = sourceBranch
-
-		if targetBranch != "" {
-			payload["targetBranch"] = targetBranch
-		}
 		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
 		}
@@ -238,21 +160,11 @@ var prCreateCmd = &cobra.Command{
 			payload["labels"] = labels
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		body, err := postDescription(cmd, "create-pull-request", query, payload)
 		if err != nil {
 			return err
 		}
-
-		body, err := postDescription(cmd, "create-pull-request", url.Values{
-			"sourceProject":  {sourceProject},
-			"targetProject":  {targetProject},
-			"currentProject": {currentProject},
-		}, payload)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -304,36 +216,30 @@ var prEditCmd = &cobra.Command{
 			payload["autoMergeCommitMessage"] = autoMergeCommitMessage
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 
-		body, err := postDescription(cmd, "edit-pull-request", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}, payload)
+		body, err := postDescription(cmd, "edit-pull-request", url.Values{"reference": {ref}}, payload)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
 func runPullRequestOperation(cmd *cobra.Command, endpointSuffix, reference, body string, query url.Values) error {
-	currentProject, err := currentProjectFor(cmd)
+	reference, err := referenceFor(cmd, reference)
 	if err != nil {
 		return err
 	}
-	query.Set("currentProject", currentProject)
 	query.Set("reference", reference)
 	respBody, err := postText(endpointSuffix, query, body)
 	if err != nil {
 		return err
 	}
-	emit(respBody)
-	return nil
+	return emit(cmd, respBody)
 }
 
 func reviewPullRequest(cmd *cobra.Command, endpoint string, args []string) error {
@@ -345,7 +251,7 @@ func reviewPullRequest(cmd *cobra.Command, endpoint string, args []string) error
 }
 
 func postPullRequestFeedback(cmd *cobra.Command, endpoint, reference string, query url.Values) error {
-	currentProject, err := currentProjectFor(cmd)
+	reference, err := referenceFor(cmd, reference)
 	if err != nil {
 		return err
 	}
@@ -353,14 +259,12 @@ func postPullRequestFeedback(cmd *cobra.Command, endpoint, reference string, que
 	if err != nil {
 		return err
 	}
-	query.Set("currentProject", currentProject)
 	query.Set("reference", reference)
 	body, err := postComment(cmd, endpoint, query, comment)
 	if err != nil {
 		return err
 	}
-	emit(body)
-	return nil
+	return emit(cmd, body)
 }
 
 var prApproveCmd = &cobra.Command{
@@ -425,16 +329,16 @@ var prMergeCmd = &cobra.Command{
 	Short: "Merge a pull request",
 	Long: `Merge a pull request using the mergePlanToken saved from tod pr get
 when the review began. OneDev rejects changes to the merge plan, including
-earlier layers of a stacked PR. Review any changes before trying again.`,
+earlier layers of a stacked PR. Review any changes before trying again.
+A merge can land ancestors. Check stderr for survivor rebase failures and
+optional local sync and cleanup commands. No local branches are changed.`,
 	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if strings.TrimSpace(args[1]) == "" {
 			return fmt.Errorf("<merge-plan-token> must not be blank. Use the mergePlanToken saved from tod pr get")
 		}
 		commitMessage, _ := cmd.Flags().GetString("commit-message")
-		return runPullRequestOperation(cmd, "merge-pull-request", args[0], commitMessage, url.Values{
-			"mergePlanToken": {args[1]},
-		})
+		return mergePullRequest(cmd, args[0], args[1], commitMessage)
 	},
 }
 
@@ -463,19 +367,15 @@ var prAddCommentCmd = &cobra.Command{
 			return err
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
-		body, err := postComment(cmd, "add-pull-request-comment", url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
-		}, content)
+		body, err := postComment(cmd, "add-pull-request-comment", url.Values{"reference": {ref}}, content)
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -512,13 +412,12 @@ can be unchanged.`,
 			return err
 		}
 
-		currentProject, err := currentProjectFor(cmd)
+		ref, err := referenceFor(cmd, args[0])
 		if err != nil {
 			return err
 		}
 		query := url.Values{
-			"currentProject": {currentProject},
-			"reference":      {args[0]},
+			"reference":      {ref},
 			"filePath":       {filePath},
 			"fromLineNumber": {fmt.Sprintf("%d", fromLine)},
 			"toLineNumber":   {fmt.Sprintf("%d", toLine)},
@@ -533,96 +432,69 @@ can be unchanged.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
-var prGetTitleAndDescriptionRequirementCmd = &cobra.Command{
-	Use:   "get-title-and-description-requirement",
-	Short: "Get pull request title and description requirement",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		sourceBranch, _ := cmd.Flags().GetString("source-branch")
-		targetBranch, _ := cmd.Flags().GetString("target-branch")
-		sourceProject, _ := cmd.Flags().GetString("source-project")
-		targetProject, _ := cmd.Flags().GetString("target-project")
+func proposedPullRequest(cmd *cobra.Command) (url.Values, map[string]interface{}, error) {
+	flags := cmd.Flags()
+	source, _ := flags.GetString("source-branch")
+	target, _ := flags.GetString("target-branch")
+	sourceProject, _ := flags.GetString("source-project")
+	targetProject, _ := flags.GetString("target-project")
+	if sourceProject == "" || source == "" {
+		current, err := currentProjectFor(cmd)
+		if err != nil {
+			return nil, nil, err
+		}
+		if current == "" {
+			return nil, nil, fmt.Errorf("--source-project and --source-branch are required outside a checkout")
+		}
+		if sourceProject == "" {
+			sourceProject = current
+		}
+	}
+	if source == "" {
+		var err error
+		source, err = currentBranch(workingDirOf(cmd))
+		if err != nil {
+			return nil, nil, err
+		}
+		if source == "" {
+			return nil, nil, fmt.Errorf("--source-branch is required on detached HEAD")
+		}
+	}
+	data := map[string]interface{}{"sourceBranch": source}
+	if target != "" {
+		data["targetBranch"] = target
+	}
+	return url.Values{"sourceProject": {sourceProject}, "targetProject": {targetProject}}, data, nil
+}
 
-		if sourceBranch == "" {
-			branch, err := currentBranch(workingDirOf(cmd))
+func pullRequestRequirement(name, short string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "get-" + name + "-requirement",
+		Short: short,
+		Args:  cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			query, data, err := proposedPullRequest(cmd)
 			if err != nil {
 				return err
 			}
-			if branch == "" {
-				return fmt.Errorf("--source-branch is required: could not detect current branch (detached HEAD)")
+			for key, value := range data {
+				query.Set(key, value.(string))
 			}
-			sourceBranch = branch
-		}
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-
-		query := url.Values{
-			"sourceProject":  {sourceProject},
-			"targetProject":  {targetProject},
-			"currentProject": {currentProject},
-			"sourceBranch":   {sourceBranch},
-			"targetBranch":   {targetBranch},
-		}
-
-		body, err := apiGetBytes("get-pull-request-title-and-description-requirement", query)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
-	},
-}
-
-var prGetCommitMessageRequirementCmd = &cobra.Command{
-	Use:   "get-commit-message-requirement",
-	Short: "Get pull request commit message requirement",
-	Args:  cobra.NoArgs,
-	RunE: func(cmd *cobra.Command, args []string) error {
-		sourceBranch, _ := cmd.Flags().GetString("source-branch")
-		targetBranch, _ := cmd.Flags().GetString("target-branch")
-		sourceProject, _ := cmd.Flags().GetString("source-project")
-		targetProject, _ := cmd.Flags().GetString("target-project")
-
-		if sourceBranch == "" {
-			branch, err := currentBranch(workingDirOf(cmd))
+			body, err := apiGetBytes("get-pull-request-"+name+"-requirement", query)
 			if err != nil {
 				return err
 			}
-			if branch == "" {
-				return fmt.Errorf("--source-branch is required: could not detect current branch (detached HEAD)")
-			}
-			sourceBranch = branch
-		}
-
-		currentProject, err := currentProjectFor(cmd)
-		if err != nil {
-			return err
-		}
-
-		query := url.Values{
-			"sourceProject":  {sourceProject},
-			"targetProject":  {targetProject},
-			"currentProject": {currentProject},
-			"sourceBranch":   {sourceBranch},
-			"targetBranch":   {targetBranch},
-		}
-
-		body, err := apiGetBytes("get-pull-request-commit-message-requirement", query)
-		if err != nil {
-			return err
-		}
-		emit(body)
-		return nil
-	},
+			return emit(cmd, body)
+		},
+	}
 }
+
+var prGetTitleAndDescriptionRequirementCmd = pullRequestRequirement("title-and-description", "Get pull request title and description requirement")
+var prGetCommitMessageRequirementCmd = pullRequestRequirement("commit-message", "Get pull request commit message requirement")
 
 var prGetQueryDescriptionCmd = &cobra.Command{
 	Use:   "get-query-description",
@@ -640,8 +512,7 @@ pull request query syntax reference for this server.`,
 		if err != nil {
 			return err
 		}
-		emit(body)
-		return nil
+		return emit(cmd, body)
 	},
 }
 
@@ -674,21 +545,7 @@ command prints an error and exits non-zero.`,
 			return currentReferenceError(cmd, err)
 		}
 
-		query := fmt.Sprintf(`open and "Source Branch" is "%s"`, escapeQueryStringValue(sourceBranch))
-		body, err := queryEntities("query-pull-requests", "", currentProject, query, 0, 2)
-		if err != nil {
-			return currentReferenceError(cmd, err)
-		}
-
-		var pullRequests []map[string]interface{}
-		if err := json.Unmarshal(body, &pullRequests); err != nil {
-			return currentReferenceError(cmd, fmt.Errorf("failed to parse pull request query response: %v", err))
-		}
-		if len(pullRequests) != 1 {
-			return currentReferenceError(cmd, fmt.Errorf("expected exactly one open pull request with source branch %q, found %d", sourceBranch, len(pullRequests)))
-		}
-
-		number, err := pullRequestNumberString(pullRequests[0])
+		number, err := openPullRequestNumber(currentProject, sourceBranch, false)
 		if err != nil {
 			return currentReferenceError(cmd, err)
 		}
@@ -697,20 +554,35 @@ command prints an error and exits non-zero.`,
 	},
 }
 
-var prCheckoutCmd = &cobra.Command{
-	Use:   "checkout <pr-reference>",
-	Short: "Checkout a pull request into the working directory",
-	Args:  cobra.ExactArgs(1),
-	RunE: func(cmd *cobra.Command, args []string) error {
-		wd := workingDirOf(cmd)
-		forWrite, _ := cmd.Flags().GetBool("for-write")
-		logger := cliLogger("[checkout] ")
-		if err := checkoutPullRequest(wd, args[0], forWrite, logger); err != nil {
-			return fmt.Errorf("failed to checkout pull request: %v", err)
+func openPullRequestNumber(project, branch string, sameProject bool) (string, error) {
+	query := fmt.Sprintf(`open and "Source Branch" is "%s"`, escapeQueryStringValue(branch))
+	count := 2
+	if sameProject {
+		count = DefaultQueryCount
+	}
+	var matches []map[string]interface{}
+	for offset := 0; ; offset += count {
+		body, err := queryEntities("query-pull-requests", project, query, offset, count)
+		if err != nil {
+			return "", err
 		}
-		logger.Printf("Checked out pull request %s successfully", args[0])
-		return nil
-	},
+		var page []map[string]interface{}
+		if err := json.Unmarshal(body, &page); err != nil {
+			return "", fmt.Errorf("failed to parse pull request query response: %w", err)
+		}
+		for _, pr := range page {
+			if !sameProject || pr["sourceProject"] == project && pr["sourceBranch"] == branch {
+				matches = append(matches, pr)
+			}
+		}
+		if len(page) < count || len(matches) >= 2 || !sameProject {
+			break
+		}
+	}
+	if len(matches) != 1 {
+		return "", fmt.Errorf("expected exactly one open pull request with source branch %q, found %d", branch, len(matches))
+	}
+	return pullRequestNumberString(matches[0])
 }
 
 func initPullRequestCommands() {
@@ -721,32 +593,32 @@ func initPullRequestCommands() {
 	prListCmd.Flags().Int("offset", 0, "start position for the query (optional, defaults to 0)")
 	prListCmd.Flags().Int("count", DefaultQueryCount, fmt.Sprintf("number of pull requests to return (optional, defaults to %d, max %d)", DefaultQueryCount, MaxQueryCount))
 
-	prCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the pull request source branch")
+	initRebaseFlags(prRebaseCmd)
+	prStackCmd.Flags().Bool("json", false, "Print the snapshot and whole-stack rebase plan as JSON")
+	prCheckoutCmd.Flags().Bool("for-write", false, "Require write permission in the PR source project")
+	for _, cmd := range []*cobra.Command{prCheckoutCmd, prSyncCmd} {
+		cmd.Flags().Bool("json", false, "Print branch results and the final checkout as JSON")
+		addScopeFlags(cmd)
+	}
 
 	prGetDiffCmd.Flags().Int("since-update", 0, "Start after this update number (default 0, the PR base)")
 	prGetDiffCmd.Flags().Int("until-update", 0, "Include changes through this update number (defaults to the latest)")
 	prGetDiffCmd.Flags().Bool("for-code-review", false, "Omit files excluded by the project's AI review settings")
 
-	prCreateCmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
-	prCreateCmd.Flags().String("target-branch", "", "Target branch (defaults to the target project's default branch)")
 	prCreateCmd.Flags().String("description", "", "Pull request description")
 	prCreateCmd.Flags().String("description-file", "", "Read the Markdown description from a file (use - for stdin); cannot be combined with --description")
-	prCreateCmd.Flags().String("source-project", "", "Source project (defaults to current project; required outside a checkout)")
-	prCreateCmd.Flags().String("target-project", "", "Target project (defaults to source project, or forked from project for forks)")
 	prCreateCmd.Flags().StringArray("assignee", nil, "Assignee login name (repeatable)")
 	prCreateCmd.Flags().StringArray("reviewer", nil, "Reviewer login name (repeatable)")
 	prCreateCmd.Flags().StringArray("label", nil, "Label name (repeatable; run 'tod get-valid-labels' for accepted values)")
 	prCreateCmd.Flags().String("merge-strategy", "", "CREATE_MERGE_COMMIT | CREATE_MERGE_COMMIT_IF_NECESSARY | SQUASH_SOURCE_BRANCH_COMMITS | REBASE_SOURCE_BRANCH_COMMITS. Leave empty to use the project's default merge strategy")
-
-	prGetTitleAndDescriptionRequirementCmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
-	prGetTitleAndDescriptionRequirementCmd.Flags().String("target-branch", "", "Target branch (defaults to the target project's default branch)")
-	prGetTitleAndDescriptionRequirementCmd.Flags().String("source-project", "", "Source project (defaults to current project; required outside a checkout)")
-	prGetTitleAndDescriptionRequirementCmd.Flags().String("target-project", "", "Target project (defaults to source project, or forked from project for forks)")
-
-	prGetCommitMessageRequirementCmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
-	prGetCommitMessageRequirementCmd.Flags().String("target-branch", "", "Target branch (defaults to the target project's default branch)")
-	prGetCommitMessageRequirementCmd.Flags().String("source-project", "", "Source project (defaults to current project; required outside a checkout)")
-	prGetCommitMessageRequirementCmd.Flags().String("target-project", "", "Target project (defaults to source project, or forked from project for forks)")
+	for _, cmd := range []*cobra.Command{prCreateCmd, prGetTitleAndDescriptionRequirementCmd, prGetCommitMessageRequirementCmd} {
+		cmd.Flags().String("source-branch", "", "Source branch (defaults to the current git branch)")
+		cmd.Flags().String("target-branch", "", "Target branch (defaults to the target project's default branch)")
+		cmd.Flags().String("source-project", "", "Source project (defaults to current project, required outside a checkout)")
+		cmd.Flags().String("target-project", "", "Target project (defaults to source project, or forked from project for forks)")
+	}
+	prCreateCmd.Example = `  git push -u origin api
+  tod pr create "Expose service over HTTP" --source-branch api --target-branch core`
 
 	prEditCmd.Flags().String("title", "", "New pull request title")
 	prEditCmd.Flags().String("description", "", "New pull request description")
@@ -781,17 +653,14 @@ func initPullRequestCommands() {
 	prAddCodeCommentCmd.Flags().Int("to-line", 0, "End line number of the comment range, 1-based (defaults to --from-line)")
 
 	addAttachmentFlag(prCreateCmd, prEditCmd, prAddCommentCmd, prEditCommentCmd, prAddCodeCommentCmd, prApproveCmd, prRequestChangesCmd, prPublishDraftsCmd)
-	prCmd.AddCommand(
+	addJSONCommands(prCmd,
 		prListCmd,
 		prGetCmd,
-		prGetDiffCmd,
 		prGetCommentsCmd,
 		prGetCodeCommentsCmd,
 		prGetDraftsCmd,
 		prGetBuildsCmd,
 		prCreateCmd,
-		prGetTitleAndDescriptionRequirementCmd,
-		prGetCommitMessageRequirementCmd,
 		prEditCmd,
 		prApproveCmd,
 		prRequestChangesCmd,
@@ -801,7 +670,15 @@ func initPullRequestCommands() {
 		prAddCommentCmd,
 		prEditCommentCmd,
 		prAddCodeCommentCmd,
+	)
+	prCmd.AddCommand(
+		prGetDiffCmd,
+		prGetTitleAndDescriptionRequirementCmd,
+		prGetCommitMessageRequirementCmd,
+		prRebaseCmd,
+		prStackCmd,
 		prCheckoutCmd,
+		prSyncCmd,
 		prCurrentReferenceCmd,
 		prGetQueryDescriptionCmd,
 	)

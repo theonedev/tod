@@ -122,8 +122,7 @@ func editCommentCommand(kind, endpoint string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			emit(body)
-			return nil
+			return emit(cmd, body)
 		},
 	}
 	cmd.Flags().String("file", "", "Read the replacement Markdown from a file (use - for stdin) instead of <content>")

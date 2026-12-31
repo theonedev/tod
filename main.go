@@ -7,9 +7,9 @@ import (
 	"github.com/spf13/cobra"
 )
 
-const version = "4.6.1"
+const version = "5.0.0"
 
-const minRequiredServerVersion = "17.2.9"
+const minRequiredServerVersion = "18.0.0"
 
 var config *Config
 
@@ -29,6 +29,12 @@ var rootCmd = &cobra.Command{
 		}
 		if err := cmd.ValidateFlagGroups(); err != nil {
 			return err
+		}
+
+		if cmd == prRebaseCmd {
+			if abort, _ := cmd.Flags().GetBool("abort"); abort {
+				return nil
+			}
 		}
 
 		var err error
@@ -61,6 +67,7 @@ func init() {
 	initMiscCommands()
 	initConfigCommands()
 
+	addJSONCommands(rootCmd, getValidLabelsCmd)
 	rootCmd.AddCommand(
 		issueCmd,
 		prCmd,
@@ -71,7 +78,6 @@ func init() {
 		getUnixTimestampCmd,
 		projectCmd,
 		remoteCmd,
-		getValidLabelsCmd,
 		getCommitMessageRequirementCmd,
 		downloadCmd,
 		versionCmd,

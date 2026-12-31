@@ -30,7 +30,7 @@ func makeAPICall(req *http.Request) ([]byte, error) {
 
 	if resp.StatusCode != http.StatusOK && resp.StatusCode != http.StatusNoContent {
 		body, _ := io.ReadAll(resp.Body)
-		return nil, fmt.Errorf("HTTP %d error for endpoint %s: %s", resp.StatusCode, req.URL.String(), string(body))
+		return nil, &apiError{resp.StatusCode, req.URL.String(), body}
 	}
 
 	if resp.StatusCode == http.StatusNoContent {
@@ -45,6 +45,16 @@ func makeAPICall(req *http.Request) ([]byte, error) {
 	return body, nil
 }
 
+type apiError struct {
+	status int
+	url    string
+	body   []byte
+}
+
+func (e *apiError) Error() string {
+	return fmt.Sprintf("HTTP %d error for endpoint %s: %s", e.status, e.url, e.body)
+}
+
 var errNoCurrentProject = errors.New("no current OneDev project")
 
 func inferProject(workingDir string) (string, string, error) {
@@ -52,6 +62,10 @@ func inferProject(workingDir string) (string, string, error) {
 }
 
 func inferProjectWithRemoteValidation(workingDir string, requireMatchingCloneRoot bool) (string, string, error) {
+	return findProjectRemote(workingDir, requireMatchingCloneRoot, "")
+}
+
+func findProjectRemote(workingDir string, requireMatchingCloneRoot bool, wanted string) (string, string, error) {
 	info, err := os.Stat(workingDir)
 	if err != nil {
 		return "", "", err
@@ -111,7 +125,7 @@ func inferProjectWithRemoteValidation(workingDir string, requireMatchingCloneRoo
 		return "", "", fmt.Errorf("%w: %sno git remotes found in repository%s", errNoCurrentProject, prefix, suffix)
 	}
 
-	if len(remotes) == 1 {
+	if len(remotes) == 1 && wanted == "" {
 		remote := remotes[0]
 
 		cmd = exec.Command("git", "remote", "get-url", remote)
@@ -126,7 +140,7 @@ func inferProjectWithRemoteValidation(workingDir string, requireMatchingCloneRoo
 			return "", "", fmt.Errorf(prefix+"remote '%s' has no URL"+suffix, remote)
 		}
 		if requireMatchingCloneRoot && !matchesConfiguredServer(remoteUrl, httpCloneRoot, sshCloneRoot) {
-			return "", "", fmt.Errorf(prefix+"remote '%s' does not point to the configured OneDev server"+suffix, remote)
+			return "", "", fmt.Errorf("%w: %sremote '%s' does not point to the configured OneDev server%s", errNoCurrentProject, prefix, remote, suffix)
 		}
 
 		project, err := extractProjectFromUrl(remoteUrl)
@@ -155,7 +169,9 @@ func inferProjectWithRemoteValidation(workingDir string, requireMatchingCloneRoo
 			if err != nil {
 				return "", "", fmt.Errorf(prefix+"failed to extract project from remote '%s': %v"+suffix, remote, err)
 			}
-			return remote, project, nil
+			if wanted == "" || project == wanted {
+				return remote, project, nil
+			}
 		}
 	}
 
@@ -402,37 +418,48 @@ func switchRemoteProject(workingDir string, remote string, project string, logge
 	return nil
 }
 
-func checkoutIssue(workingDir string, issueReference string, forWrite bool, logger *log.Logger) error {
+func checkoutIssue(workingDir string, issueReference string, forWrite bool, logger *log.Logger) (*issueCheckoutResult, error) {
 	remote, project, err := inferProject(workingDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	issue, err := getIssueDetailForCheckout(issueReference, project, forWrite)
+	issueReference, err = qualifyReference(issueReference, project)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	issue, err := getIssueDetailForCheckout(issueReference, forWrite)
+	if err != nil {
+		return nil, err
 	}
 	issueProject, _ := issue["Project"].(string)
 	if issueProject == "" {
-		return fmt.Errorf("issue detail response does not include Project")
+		return nil, fmt.Errorf("issue detail response does not include Project")
 	}
 	if issueProject != project {
-		return fmt.Errorf("issue %s belongs to project %s, but current project is %s", issueReference, issueProject, project)
+		return nil, fmt.Errorf("issue %s belongs to project %s, but current project is %s", issueReference, issueProject, project)
 	}
 
-	body, err := apiPostBytes("ensure-issue-branch", url.Values{
-		"currentProject": {project},
-		"reference":      {issueReference},
-	})
+	reference, _ := issue["reference"].(string)
+	if reference == "" {
+		return nil, fmt.Errorf("issue detail response does not include reference")
+	}
+
+	body, err := apiPostBytes("ensure-issue-branch", url.Values{"reference": {issueReference}})
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	branch := strings.TrimSpace(string(body))
 	if branch == "" {
-		return fmt.Errorf("ensure-issue-branch returned empty branch name")
+		return nil, fmt.Errorf("ensure-issue-branch returned empty branch name")
 	}
 
+	result := &issueCheckoutResult{Project: project, Reference: reference, Branch: branch}
+	return result, checkoutIssueBranch(workingDir, remote, project, branch, logger)
+}
+
+func checkoutIssueBranch(workingDir, remote, project, branch string, logger *log.Logger) error {
 	projectUrl := config.ServerUrl + "/" + project
 	fetchCmd, cleanup, err := newTrustedGitCommand(workingDir, "-c", "http.extraHeader=Authorization: Bearer "+config.AccessToken, "fetch", "--no-recurse-submodules", projectUrl, branch)
 	if err != nil {
@@ -468,91 +495,6 @@ func checkoutIssue(workingDir string, issueReference string, forWrite bool, logg
 	}
 
 	return checkoutFetchedBranch(workingDir, remote, branch, headCommitHash, logger)
-}
-
-func checkoutPullRequest(workingDir string, pullRequestReference string, forWrite bool, logger *log.Logger) error {
-	remote, project, err := inferProject(workingDir)
-	if err != nil {
-		return err
-	}
-
-	pullRequest, err := getPullRequestDetailForCheckout(pullRequestReference, project, forWrite)
-	if err != nil {
-		return err
-	}
-
-	state, _ := pullRequest["status"].(string)
-	open := strings.HasPrefix(state, "OPEN")
-
-	targetProject, _ := pullRequest["targetProject"].(string)
-
-	sourceProject := ""
-	if sp, ok := pullRequest["sourceProject"].(string); ok {
-		sourceProject = sp
-	}
-	sourceBranch, _ := pullRequest["sourceBranch"].(string)
-	headCommitHash, _ := pullRequest["headCommitHash"].(string)
-
-	if project != sourceProject && project != targetProject {
-		return fmt.Errorf("pull request %s has source project %s and target project %s, but current project is %s", pullRequestReference, sourceProject, targetProject, project)
-	}
-
-	hasChanges, err := hasUncommittedChanges(workingDir)
-	if err != nil {
-		return fmt.Errorf("failed to check for uncommitted changes: %v", err)
-	}
-
-	if hasChanges {
-		return fmt.Errorf("you have uncommitted changes in your working directory. Please commit or stash your changes first")
-	}
-
-	if forWrite {
-		if sourceProject == "" {
-			return fmt.Errorf("pull request %s does not include source project", pullRequestReference)
-		}
-		if sourceBranch == "" {
-			return fmt.Errorf("pull request %s does not include source branch", pullRequestReference)
-		}
-		if project != sourceProject {
-			if err := switchRemoteProject(workingDir, remote, sourceProject, logger); err != nil {
-				return err
-			}
-			project = sourceProject
-		}
-	}
-
-	projectToFetch := targetProject
-	if forWrite {
-		projectToFetch = sourceProject
-	}
-	projectUrl := config.ServerUrl + "/" + projectToFetch
-
-	fetchCmd, cleanup, err := newTrustedGitCommand(workingDir, "-c", "http.extraHeader=Authorization: Bearer "+config.AccessToken, "fetch", "--no-recurse-submodules", projectUrl, headCommitHash)
-	if err != nil {
-		return fmt.Errorf("failed to prepare git fetch: %v", err)
-	}
-	defer cleanup()
-	stdoutStderr, err := fetchCmd.CombinedOutput()
-	logger.Printf("Running command: git fetch --no-recurse-submodules %s %s\n", projectUrl, headCommitHash)
-	logger.Printf("Command output:\n%s", string(stdoutStderr))
-	if err != nil {
-		return fmt.Errorf("git fetch failed: %v", err)
-	}
-
-	if forWrite || (open && project == sourceProject) {
-		return checkoutFetchedBranch(workingDir, remote, sourceBranch, headCommitHash, logger)
-	}
-
-	checkoutCmd := exec.Command("git", "checkout", headCommitHash)
-	checkoutCmd.Dir = workingDir
-	stdoutStderr, err = checkoutCmd.CombinedOutput()
-	logger.Printf("Running command: git checkout %s\n", headCommitHash)
-	logger.Printf("Command output:\n%s", string(stdoutStderr))
-	if err != nil {
-		return fmt.Errorf("git checkout failed: %v", err)
-	}
-
-	return updateRetrievedSubmodules(workingDir, logger)
 }
 
 func checkResponse(resp *http.Response) error {

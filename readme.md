@@ -22,6 +22,41 @@ AI agents via shipped skill files.
   and other SKILL.md-aware agents to drive OneDev workflows via `tod`.
 - **Cross-platform support** (Windows, macOS, Linux).
 
+## Stacked pull requests
+
+Push the branches with Git, then target the parent's source branch when
+creating each child PR. In this example, the API PR targets `core` and
+OneDev assigns it number 102.
+
+```bash
+git push -u origin core api
+tod pr create "Extract shared service" --source-branch core
+tod pr create "Expose HTTP API" --source-branch api --target-branch core
+tod pr stack 102
+tod pr rebase 102 --parents --dry-run
+```
+
+From another clone, `tod pr checkout 102` creates or refreshes the local
+source branch and switches to it when safe. `tod pr sync 102` refreshes an
+existing source branch and keeps your checkout. To inspect or rebase
+outside a checkout, use a qualified reference such as `tod pr stack team/app#102`.
+
+Checkout, sync and rebase default to one PR. Use `--parents`, `--subtree`
+or `--all` to include ancestors, descendants or the whole stack.
+Single-PR operations work without stack support. Checkout also supports
+closed PRs, forks and `--for-write`.
+
+`tod pr rebase` can publish immediately. Preview with `--dry-run`. If a
+conflict pauses the rebase, edit the listed files and run
+`tod pr rebase --continue` to submit or `tod pr rebase --abort` to cancel
+offline. Check the results even on failure. Earlier updates can have succeeded.
+Add `--json` to any of these four commands for scripts.
+See the [CLI reference](cli.md#stacked-pull-requests) for scopes and recovery.
+
+**Upgrade note** — Finish or abort a paused local stack rebase with your
+older version of tod before upgrading. The new commands use OneDev's
+stacked PR API and leave legacy local stack data untouched.
+
 ## Installation
 
 ### macOS, Linux, and FreeBSD
@@ -154,19 +189,33 @@ Issue, pull request, and build lists query all accessible projects when neither
 `--project` nor a current project inferred from the working directory is
 available.
 
-Both checkout commands also move already retrieved submodules to the commits
+Checkout commands also move already retrieved submodules to the commits
 recorded by the checked out revision, fetching from the remote of the submodule
 when a commit is missing locally. Submodules that have not been retrieved stay
 untouched; retrieve them with `git submodule update --init <path>` when needed.
 
-See [cli.md](cli.md) for the full command reference.
+## Scripting
+
+Entity queries and operations that return an identity already produce JSON.
+You can pass `--json` explicitly, as in `tod pr get 102 --json`. Use the same
+flag for structured results from `pr stack`, `pr checkout`, `pr sync`,
+`pr rebase`, `issue checkout`, `build run` and `build check-spec`.
+
+```bash
+tod build run ci --branch main --json > build.json 2> build.log
+```
+
+The JSON file contains the build identity and final status. Live logs and
+progress go to stderr. Diffs, logs fetched with `build get-log`, and
+downloaded files keep their native formats. See the
+[CLI reference](cli.md#output-formats) for the full output rules.
 
 ## Agent skills
 
 TOD ships ten tool-agnostic `SKILL.md` files under [`skills/`](skills/) that
 teach AI agents how to drive common OneDev workflows through the CLI:
 
-- `using-tod` — perform general OneDev queries and actions
+- `using-tod` — work with OneDev entities and server-backed PR stacks
 - `edit-build-spec` — author and validate `.onedev-buildspec.yml`
 - `fix-failed-build` — fix a failed build from a prompt-provided build
   reference
