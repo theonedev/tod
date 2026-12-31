@@ -135,6 +135,9 @@ var prCreateCmd = &cobra.Command{
 			return err
 		}
 		payload["title"] = args[0]
+		if cmd.Flags().Changed("wip") {
+			payload["workInProgress"], _ = cmd.Flags().GetBool("wip")
+		}
 		description, err := readMarkdownFlag(cmd, "description")
 		if err != nil {
 			return err
@@ -188,6 +191,9 @@ var prEditCmd = &cobra.Command{
 
 		if title != "" {
 			payload["title"] = title
+		}
+		if cmd.Flags().Changed("wip") {
+			payload["workInProgress"], _ = cmd.Flags().GetBool("wip")
 		}
 		if description != "" || cmd.Flags().Changed("attach") && (cmd.Flags().Changed("description") || cmd.Flags().Changed("description-file")) {
 			payload["description"] = description
@@ -605,6 +611,7 @@ func initPullRequestCommands() {
 	prGetDiffCmd.Flags().Int("until-update", 0, "Include changes through this update number (defaults to the latest)")
 	prGetDiffCmd.Flags().Bool("for-code-review", false, "Omit files excluded by the project's AI review settings")
 
+	prCreateCmd.Flags().Bool("wip", false, "Create the pull request as a work in progress")
 	prCreateCmd.Flags().String("description", "", "Pull request description")
 	prCreateCmd.Flags().String("description-file", "", "Read the Markdown description from a file (use - for stdin); cannot be combined with --description")
 	prCreateCmd.Flags().StringArray("assignee", nil, "Assignee login name (repeatable)")
@@ -621,6 +628,7 @@ func initPullRequestCommands() {
   tod pr create "Expose service over HTTP" --source-branch api --target-branch core`
 
 	prEditCmd.Flags().String("title", "", "New pull request title")
+	prEditCmd.Flags().Bool("wip", false, "Mark as work in progress (use --wip=false to mark ready for review)")
 	prEditCmd.Flags().String("description", "", "New pull request description")
 	prEditCmd.Flags().String("description-file", "", "Read the Markdown description from a file (use - for stdin); cannot be combined with --description")
 	prEditCmd.Flags().StringArray("assignee", nil, "Assignee login name (repeatable)")

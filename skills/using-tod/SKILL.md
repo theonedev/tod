@@ -24,6 +24,9 @@ subcommands, and `--help` on any command for its arguments and flags.
   comments, submit a review decision, merge, or discard it. Use
   `tod pr get-title-and-description-requirement` and
   `tod pr get-commit-message-requirement` for the proposed PR's rules.
+  Use `--wip` with `tod pr create` or `tod pr edit` to mark a PR
+  as work in progress. Use `tod pr edit <pr> --wip=false` to
+  mark it ready for review.
 - **Code comments.** Use `tod code-comment get <id>` to read the discussion
   and anchored revision. Both this command and `tod pr get-code-comments`
   report `filePath` and the one-based, inclusive range from `fromLineNumber`
