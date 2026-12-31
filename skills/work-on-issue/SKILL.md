@@ -36,7 +36,10 @@ If the reference cannot be resolved, report the error and stop.
 Use the current checkout for discussion and investigation. Before making any
 edits, always run `tod issue checkout --for-write <issue>` to prepare the issue
 branch and upstream, unless the user explicitly requests keeping the current
-checkout. If checkout fails, report the error and stop before editing.
+checkout. If the request specifies a starting branch, tag, or commit, add
+`--from <revision>` to that command. Otherwise omit it so OneDev selects the
+base. An existing issue branch is reused unchanged. If checkout fails,
+report the error and stop before editing.
 
 For build investigation or repair, identify the relevant build reference
 from the request or issue and read `tod build get <build>` and
@@ -61,8 +64,12 @@ from the request or issue and read `tod build get <build>` and
 
 Leave completed edits uncommitted and changed submodules on their default
 branches with upstreams. Record whether completed code is ready to submit,
-including for discussion-only and no-op runs. In `<saved-issue-comments>` in
-the session, save each comment’s exact Markdown and attachment paths in order.
+including for discussion-only and no-op runs. In the submission handoff,
+record any explicit PR target and the requested `--from` revision separately,
+even if checkout reused an existing issue branch.
+
+In `<saved-issue-comments>` in the session, save each comment’s exact Markdown
+and attachment paths in order.
 Skip drafts with neither text nor attachments. Use OneDev references such as `PR #42`,
 `issue team/app#7`, and `build APP-9`.
 

@@ -120,8 +120,13 @@ These commands always require a local repository:
 
 `tod issue create-branch` only creates or finds the server branch, so it can
 run outside a checkout or target another project with a qualified reference.
-`tod issue checkout` also creates the server branch when needed, with or
-without `--for-write`; that flag adds a write-permission check.
+`tod issue checkout` also creates the server branch when needed. Add
+`--for-write` to check project write permission before checkout.
+
+Both commands accept `--from <revision>` to start a new issue branch at a
+branch, tag, or commit on the server. If omitted, OneDev uses the issue's
+commit or build when available, then the project's default branch. If the
+issue branch already exists, OneDev reuses it and ignores `--from`.
 
 The CLI expands short entity references before sending a request. For
 example, in a checkout of `team/app`, both `tod issue get 42` and
@@ -237,8 +242,8 @@ replacement Markdown.
 | `tod issue add-comment <ref> [content]` | Add a Markdown comment inline or with `--file` (use `-` for stdin). |
 | `tod issue edit-comment <comment-id> [content]` | Edit a comment by ID from `tod issue get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod issue log-work <ref> <hours>` | Record time spent (`<hours>` must be a positive integer). Flags: `--comment` (Markdown) or `--comment-file` (use `-` for stdin). |
-| `tod issue create-branch <ref>` | Create the issue branch on the server if it does not exist, and print the branch name. No checkout required; use a qualified reference without a current project. |
-| `tod issue checkout <ref> [--for-write] [--json]` | Check out the issue branch, set up tracking and update retrieved submodules. JSON includes `project`, `reference` and the server `branch`. If the local checkout fails after ensuring the branch, the result also includes `error`. |
+| `tod issue create-branch <ref> [--from <revision>]` | Create or find the issue branch on the server and print its name. `--from` applies only when creating the branch. |
+| `tod issue checkout <ref> [--from <revision>] [--for-write] [--json]` | Check out the issue branch, set up tracking and update retrieved submodules. `--from` applies only when creating the branch. JSON includes `project`, `reference` and the server `branch`. If the local checkout fails after ensuring the branch, the result also includes `error`. |
 | `tod issue current-reference` | Print the issue number inferred from the current branch (matched against `[<prefix>/]issue-<n>[-<suffix>]`). Fails if no issue number can be inferred. |
 | `tod issue get-query-description` | Print the OneDev issue query DSL description (syntax reference for `--query` of `issue list`). |
 | `tod issue get-valid-fields` | Print valid issue fields and allowed values. Uses `--project` or the current project to mark fields required for `issue create` with `requiredOnCreate: true`. Outside a checkout, omit `--project` for all server fields. |

@@ -7,7 +7,6 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"os"
 	"os/exec"
 	"strings"
@@ -418,7 +417,7 @@ func switchRemoteProject(workingDir string, remote string, project string, logge
 	return nil
 }
 
-func checkoutIssue(workingDir string, issueReference string, forWrite bool, logger *log.Logger) (*issueCheckoutResult, error) {
+func checkoutIssue(workingDir, issueReference, baseRevision string, forWrite bool, logger *log.Logger) (*issueCheckoutResult, error) {
 	remote, project, err := inferProject(workingDir)
 	if err != nil {
 		return nil, err
@@ -445,14 +444,9 @@ func checkoutIssue(workingDir string, issueReference string, forWrite bool, logg
 		return nil, fmt.Errorf("issue detail response does not include reference")
 	}
 
-	body, err := apiPostBytes("ensure-issue-branch", url.Values{"reference": {issueReference}})
+	branch, err := ensureIssueBranch(issueReference, baseRevision)
 	if err != nil {
 		return nil, err
-	}
-
-	branch := strings.TrimSpace(string(body))
-	if branch == "" {
-		return nil, fmt.Errorf("ensure-issue-branch returned empty branch name")
 	}
 
 	result := &issueCheckoutResult{Project: project, Reference: reference, Branch: branch}

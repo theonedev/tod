@@ -364,11 +364,13 @@ var issueCreateBranchCmd = &cobra.Command{
 		if err != nil {
 			return err
 		}
-		body, err := apiPostBytes("ensure-issue-branch", url.Values{"reference": {ref}})
+		baseRevision, _ := cmd.Flags().GetString("from")
+		branch, err := ensureIssueBranch(ref, baseRevision)
 		if err != nil {
 			return err
 		}
-		return emit(cmd, body)
+		_, err = fmt.Fprintln(cmd.OutOrStdout(), branch)
+		return err
 	},
 }
 
@@ -381,13 +383,14 @@ type issueCheckoutResult struct {
 
 var issueCheckoutCmd = &cobra.Command{
 	Use:   "checkout <issue-reference>",
-	Short: "Checkout an issue branch into the working directory",
+	Short: "Check out the issue branch, creating it on the server if needed",
 	Args:  cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		wd := workingDirOf(cmd)
+		baseRevision, _ := cmd.Flags().GetString("from")
 		forWrite, _ := cmd.Flags().GetBool("for-write")
 		logger := cliLogger(cmd, "[checkout] ")
-		result, err := checkoutIssue(wd, args[0], forWrite, logger)
+		result, err := checkoutIssue(wd, args[0], baseRevision, forWrite, logger)
 		if err != nil {
 			err = fmt.Errorf("failed to check out issue: %w", err)
 		}
@@ -467,8 +470,11 @@ func initIssueCommands() {
 	issueLogWorkCmd.Flags().String("comment", "", "Optional Markdown comment for the work log entry")
 	issueLogWorkCmd.Flags().String("comment-file", "", "Read the Markdown comment from a file (use - for stdin); cannot be combined with --comment")
 	issueAddCommentCmd.Flags().String("file", "", "Read the Markdown comment from a file (use - for stdin) instead of <content>")
+	for _, cmd := range []*cobra.Command{issueCreateBranchCmd, issueCheckoutCmd} {
+		cmd.Flags().String("from", "", "Branch, tag, or commit to start from if the issue branch does not exist")
+	}
 	issueCheckoutCmd.Flags().Bool("json", false, "Print the project, issue reference and branch as JSON")
-	issueCheckoutCmd.Flags().Bool("for-write", false, "Test whether the user has write permission to the issue branch")
+	issueCheckoutCmd.Flags().Bool("for-write", false, "Require write permission in the issue project")
 	issueGetValidFieldsCmd.Flags().String("project", "", "Project to inspect (defaults to current project, or all fields outside a checkout)")
 
 	addAttachmentFlag(issueCreateCmd, issueEditCmd, issueAddCommentCmd, issueEditCommentCmd)

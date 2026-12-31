@@ -196,6 +196,21 @@ func getIssueDetailForCheckout(reference string, forWrite bool) (map[string]inte
 	return issue, nil
 }
 
+func ensureIssueBranch(reference, baseRevision string) (string, error) {
+	body, err := apiPostBytes("ensure-issue-branch", url.Values{
+		"reference":    {reference},
+		"baseRevision": {baseRevision},
+	})
+	if err != nil {
+		return "", err
+	}
+	branch := strings.TrimSpace(string(body))
+	if branch == "" {
+		return "", fmt.Errorf("ensure-issue-branch returned empty branch name")
+	}
+	return branch, nil
+}
+
 // parseFieldValue interprets a CLI `--field key=value` value. Numeric,
 // boolean, null, array, and object JSON literals are preserved; everything
 // else is treated as a raw string.

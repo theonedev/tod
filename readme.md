@@ -161,8 +161,8 @@ tod build run --branch main ci
 # Check out pull request PROJ-123 into the current working directory
 tod pr checkout PROJ-123
 
-# Check out issue PROJ-456 into the current working directory
-tod issue checkout PROJ-456
+# Check out the issue branch, starting it from release/2.x if it doesn't exist
+tod issue checkout PROJ-456 --for-write --from release/2.x
 
 # Query open issues assigned to you
 tod issue list --query 'assignee is me and state is "Open"'
@@ -180,7 +180,7 @@ or builds:
 ```bash
 tod issue get 'myproject#123'
 tod issue create 'Fix login' --project myproject
-tod issue create-branch 'myproject#123'
+tod issue create-branch 'myproject#123' --from release/2.x
 tod pr create 'Fix login' --source-project myproject --source-branch issue-123
 tod build run ci --project myproject --branch main
 ```
@@ -188,6 +188,10 @@ tod build run ci --project myproject --branch main
 Issue, pull request, and build lists query all accessible projects when neither
 `--project` nor a current project inferred from the working directory is
 available.
+
+Both `tod issue checkout` and `tod issue create-branch` accept `--from` with
+a branch, tag, or commit. Omit it to use the issue's commit, build, or
+project default branch. Both commands reuse an existing issue branch unchanged.
 
 Checkout commands also move already retrieved submodules to the commits
 recorded by the checked out revision, fetching from the remote of the submodule

@@ -141,8 +141,11 @@ subcommands, and `--help` on any command for its arguments and flags.
   checkout and uploads a snapshot of local changes to OneDev for CI.
   Use qualified references and explicit project flags for API-only work.
 - `tod issue create-branch` accepts a qualified reference without a
-  checkout. `tod issue checkout` requires the issue project's repository and
-  can create the server branch even without `--for-write`.
+  checkout. `tod issue checkout` requires the issue project's repository
+  and can create the server branch even without `--for-write`, which checks
+  project write access. For either command, pass `--from <revision>` when
+  the request specifies a starting branch, tag, or commit. Otherwise omit it
+  to use the server default. Both commands reuse existing issue branches unchanged.
 - Use `tod issue current-reference` or `tod pr current-reference` for the
   current checkout. Ask for the reference if the command cannot resolve it.
 

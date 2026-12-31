@@ -28,10 +28,17 @@ anything differs. Fetch with
 Find open PRs with `tod pr list --query 'includes issue "<issue>" and open'`.
 
 - For one result, read `tod pr get <pr>` and verify its source project and
-  branch match the checkout. Record its reference, URL, and target.
-- For no results, plan a PR unless the prompt opts out. Use target project and
-  branch from the prompt, then `defaultPullRequestTargetProject` and
-  `defaultPullRequestTargetBranch` from the issue. Stop if either is missing.
+  branch match the checkout. Record its reference and URL. Keep its target.
+- For no results, plan a PR unless the prompt opts out. Use the requested
+  target project or the issue’s `defaultPullRequestTargetProject`. Choose
+  the target branch in this order:
+  1. The explicit PR target branch from the prompt or work handoff.
+  2. The requested `--from` branch, even if checkout reused the issue branch.
+     Verify the exact `refs/heads/<branch>` in the target project with
+     `git ls-remote --heads`. Skip tags, commits, and absent branches.
+  3. The issue’s `defaultPullRequestTargetBranch`.
+
+  Stop if verification fails or the target project or branch is missing.
 - For multiple results, use the blocker procedure below to request a choice.
 
 ## Commit and push
