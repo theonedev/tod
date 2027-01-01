@@ -481,7 +481,6 @@ func runLocalJob(jobName string, workingDir string, params map[string][]string,
 
 	jobMap := map[string]interface{}{
 		"commitHash": runCommit,
-		"refName":    todRef,
 		"jobName":    jobName,
 		"params":     params,
 		"reason":     reason,
