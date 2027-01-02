@@ -26,15 +26,15 @@ func (pr prDetail) source(ref string) rebaseStep {
 	return rebaseStep{ref, pr.SourceBranch, pr.TargetBranch, pr.HeadCommitHash, pr.TargetHeadCommitHash}
 }
 
-func (r *stackRepo) published(step rebaseStep, tip string) (bool, error) {
+func (r *stackRepo) verifiedPR(step rebaseStep) (prDetail, error) {
 	pr, err := getPullRequestDetail(step.Reference, false)
 	if err != nil {
-		return false, err
+		return prDetail{}, err
 	}
 	if !pr.openIn(r.project) || pr.source(step.Reference) != step {
-		return false, fmt.Errorf("branch data changed for %s (%s). Refresh and retry", step.Reference, step.Source)
+		return prDetail{}, fmt.Errorf("branch data changed for %s (%s). Refresh and retry", step.Reference, step.Source)
 	}
-	return pr.hasPublishedHead(tip), nil
+	return pr, nil
 }
 
 func (pr prDetail) hasPublishedHead(tip string) bool {
@@ -96,8 +96,14 @@ var prSyncCmd = &cobra.Command{
 	Long: `Refresh the existing local source of an open same-project PR. Omit the PR
 to use the current source branch. Use --parents, --subtree or --all to
 include related PRs in a stack. Safe branches proceed even if others are
-blocked. Keep the current branch or detached HEAD.`,
+blocked. Keep the current branch or detached HEAD.
+
+With --rebase-local, replay a linear series of local commits after the
+nearest published head of the same PR onto its latest head. This rewrites
+local commits without pushing or stashing. On conflict, use git rebase
+--continue or git rebase --abort in the reported worktree.`,
 	Example: `  tod pr sync
+  tod pr sync --rebase-local
   tod pr sync 102 --subtree`,
 	Args: cobra.MaximumNArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
@@ -264,6 +270,7 @@ type branchUpdate struct {
 	selectBranch bool
 	result       *branchResult
 	recorded     *recordedHead
+	rebaseBase   string
 }
 
 func (u branchUpdate) changesCheckout(current string) bool {
@@ -272,13 +279,13 @@ func (u branchUpdate) changesCheckout(current string) bool {
 
 func (u branchUpdate) moves() bool {
 	switch u.result.Action {
-	case "created", "fast-forwarded", "refreshed":
+	case "created", "fast-forwarded", "refreshed", "rebased":
 		return true
 	}
 	return false
 }
 
-func (r *stackRepo) decide(u branchUpdate, checkout bool) (string, error) {
+func (r *stackRepo) decide(u *branchUpdate, checkout, rebaseLocal bool) (string, error) {
 	local, s := u.before, u.step
 	if local.tip == "" {
 		if checkout {
@@ -310,18 +317,25 @@ func (r *stackRepo) decide(u branchUpdate, checkout bool) (string, error) {
 	} else if ahead {
 		return "ahead", nil
 	}
-	var known bool
 	if u.recorded != nil {
-		known = strings.HasPrefix(u.recorded.Status, "OPEN") && u.recorded.hasPublishedHead(local.tip)
+		if strings.HasPrefix(u.recorded.Status, "OPEN") && u.recorded.hasPublishedHead(local.tip) {
+			return "refreshed", nil
+		}
 	} else {
-		var err error
-		known, err = r.published(s, local.tip)
+		pr, err := r.verifiedPR(s)
 		if err != nil {
 			return "", err
 		}
-	}
-	if known {
-		return "refreshed", nil
+		if pr.hasPublishedHead(local.tip) {
+			return "refreshed", nil
+		}
+		if rebaseLocal {
+			u.rebaseBase, err = r.localRebaseBase(pr, local.tip)
+			if err != nil {
+				return "blocked", err
+			}
+			return "rebased", nil
+		}
 	}
 	return "blocked", fmt.Errorf("divergent tip was not a published head of %s", s.Reference)
 }
@@ -336,7 +350,13 @@ func (r *stackRepo) checkUpdate(u branchUpdate, current string, owners map[strin
 		if u.moves() {
 			tip = u.step.SourceTip
 		}
-		return r.safeCheckout(tip)
+		if err := r.safeCheckout(tip); err != nil {
+			return err
+		}
+		if u.rebaseBase != "" {
+			// A path added and deleted during replay is absent from the tip diff.
+			return r.checkIgnoredChanges("log", "--format=", "--no-renames", "--name-only", "-z", u.rebaseBase+".."+u.before.tip, "--")
+		}
 	}
 	return nil
 }
@@ -370,7 +390,16 @@ func (r *stackRepo) apply(u branchUpdate, start string) error {
 			return err
 		}
 	}
-	if u.moves() {
+	if u.rebaseBase != "" {
+		if err := r.rebaseLocal(u, name == current); err != nil {
+			return err
+		}
+		tip, err := r.tip(name)
+		if err != nil {
+			return err
+		}
+		u.result.NewHead = optional(tip)
+	} else if u.moves() {
 		if err := r.move(name, before.tip, u.step.SourceTip, name == current); err != nil {
 			return err
 		}
@@ -422,7 +451,7 @@ func (r *stackRepo) sync(cmd *cobra.Command, selected string, scope stackScope, 
 			return result, e
 		}
 		*b = branchResult{s.Source, optional(local.tip), optional(local.tip), "skipped", "shared verification did not complete"}
-		updates[i] = branchUpdate{s, local, checkout && s.Reference == selected, b, recorded}
+		updates[i] = branchUpdate{step: s, before: local, selectBranch: checkout && s.Reference == selected, result: b, recorded: recorded}
 		heads[s.Source] = s.SourceTip
 		heads[s.Target] = s.TargetTip
 	}
@@ -442,10 +471,12 @@ func (r *stackRepo) sync(cmd *cobra.Command, selected string, scope stackScope, 
 
 	// Preflight every source before the first local move. Switch last so
 	// unrelated failures cannot strand us on an intermediate branch.
-	for _, u := range updates {
+	rebaseLocal, _ := cmd.Flags().GetBool("rebase-local")
+	for i := range updates {
+		u := &updates[i]
 		b := u.result
 		b.Reason = ""
-		action, problem := r.decide(u, checkout)
+		action, problem := r.decide(u, checkout, rebaseLocal)
 		if action == "" {
 			for j := range result.Branches {
 				result.Branches[j].Action = "skipped"
@@ -455,7 +486,7 @@ func (r *stackRepo) sync(cmd *cobra.Command, selected string, scope stackScope, 
 		}
 		b.Action = action
 		if problem == nil {
-			if problem = r.checkUpdate(u, start, owners); problem != nil {
+			if problem = r.checkUpdate(*u, start, owners); problem != nil {
 				b.Action = "blocked"
 			}
 		}
@@ -469,7 +500,8 @@ func (r *stackRepo) sync(cmd *cobra.Command, selected string, scope stackScope, 
 	var incomplete bool
 	for _, last := range []bool{false, true} {
 		for _, u := range updates {
-			if u.selectBranch != last {
+			// A conflict detaches HEAD until the user continues or aborts.
+			if (u.selectBranch || u.rebaseBase != "" && u.step.Source == start) != last {
 				continue
 			}
 			b := u.result

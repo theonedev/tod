@@ -78,6 +78,10 @@ subcommands, and `--help` on any command for its arguments and flags.
   Checkout creates missing branches and switches to the selection. Sync
   refreshes existing branches and keeps the checkout. Only inspection and
   expanded scopes require stack support.
+- `tod pr sync --rebase-local` rewrites divergent local commits after a
+  verified previous PR head without pushing or stashing. On conflict, use
+  `git rebase --continue` or `git rebase --abort` in the reported worktree.
+  Follow the cleanup instructions for temporary worktrees.
 - For review, checkout leaves HEAD detached for closed PRs and fork PRs
   viewed from the target project. For edits, `--for-write` checks source
   project write access and can switch the remote to a fork. With a scope

@@ -38,7 +38,9 @@ tod pr rebase 102 --parents --dry-run
 
 From another clone, `tod pr checkout 102` creates or refreshes the local
 source branch and switches to it when safe. `tod pr sync 102` refreshes an
-existing source branch and keeps your checkout. To inspect or rebase
+existing source branch and keeps your checkout. If the PR has diverged,
+`tod pr sync 102 --rebase-local` can replay local commits after a verified
+previous PR head without pushing or stashing. To inspect or rebase
 outside a checkout, use a qualified reference such as `tod pr stack team/app#102`.
 
 Checkout, sync and rebase default to one PR. Use `--parents`, `--subtree`

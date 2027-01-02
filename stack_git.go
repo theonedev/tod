@@ -251,11 +251,15 @@ func (r *stackRepo) safeCheckout(tip string) error {
 // A dry-run of read-tree does not reliably detect ignored files. Check
 // paths explicitly, including a file blocking a directory or vice versa.
 func (r *stackRepo) checkOverwrite(tip string) error {
+	return r.checkIgnoredChanges("diff", "--no-renames", "--name-only", "-z", "HEAD", tip, "--")
+}
+
+func (r *stackRepo) checkIgnoredChanges(args ...string) error {
 	ignored, err := r.raw(nil, "ls-files", "--others", "--ignored", "--exclude-standard", "-z")
 	if err != nil || len(ignored) == 0 {
 		return err
 	}
-	changes, err := r.raw(nil, "diff", "--no-renames", "--name-only", "-z", "HEAD", tip, "--")
+	changes, err := r.raw(nil, args...)
 	if err != nil {
 		return err
 	}

@@ -73,7 +73,7 @@ an issue number, a branch prefix, or the list of branches in a clone.
 | --- | --- | --- |
 | `tod pr stack [pr] [--json]` | Inspect the published tree | Only to infer context |
 | `tod pr checkout <pr> [--for-write] [--subtree\|--parents\|--all] [--json]` | Check out a PR. Optionally prepare related tracking branches. See [checkout and sync](#6-check-out-and-synchronize) for closed PRs, forks and write permission. | Yes |
-| `tod pr sync [pr] [--subtree\|--parents\|--all] [--json]` | Refresh existing local source branches in scope, skipping blocked branches. Preserve the current checkout. | Yes |
+| `tod pr sync [pr] [--subtree\|--parents\|--all] [--rebase-local] [--json]` | Refresh existing local source branches in scope, optionally replaying divergent local commits. | Yes |
 | `tod pr rebase [pr] [--subtree\|--parents\|--all] [--dry-run\|--ignore-local-changes] [--json]` | Preflight scheduled sources and rebase on OneDev. On success, sync existing local source branches in scope. | Only to infer context, check local commits, prepare conflicts or sync locally |
 | `tod pr rebase --continue [--json]` | Submit the current resolution and resume the saved selection and scope | Same worktree |
 | `tod pr rebase --abort [--json]` | Discard local resolution edits and restore the starting checkout offline | Same worktree |
@@ -606,6 +606,7 @@ scope. Never guess a comparison base or silently switch operations.
 tod pr checkout 102                      # Switch to api
 tod pr checkout 102 --parents --for-write # Check access, prepare core and api, switch to api
 tod pr sync 102                          # Refresh api only
+tod pr sync 102 --rebase-local           # Replay unpublished api commits after divergence
 tod pr sync 102 --subtree                # Refresh api and web
 tod pr sync 102 --all                    # Refresh core, api, web and cli
 # After #102 lands, select an open survivor in each resulting tree
@@ -704,8 +705,9 @@ inconsistent or change during planning, stop before moving local branches
 or switching the checkout. Fetches may already have refreshed
 remote-tracking refs.
 
-Never push, replay commits, merge divergent histories, delete branches,
-stash work, or change another worktree's checkout.
+Never push, merge divergent histories, delete branches, stash work, or
+change another existing worktree's checkout. Only standalone
+`pr sync --rebase-local` can replay local commits.
 
 ### Decide each local update
 
@@ -720,6 +722,7 @@ branch has no unpublished work.
 | Matching upstream and local tip behind | Fast-forward to the verified remote tip. |
 | Matching upstream and remote tip behind | Preserve local commits. Report `ahead`. |
 | Rewritten source branch with matching upstream and a local tip previously published on this same open PR | Refresh to the verified remote tip. Record the old tip in the result and Git reflog. |
+| Divergent tracking branch with `--rebase-local` and a linear series of local commits based on a published head of this PR | Replay those commits onto the verified source tip and report `rebased`. |
 | Different upstream, unverified divergence, or missing upstream on unequal tips | Mark this branch `blocked`, preserve its tip and report the reason. |
 | Branch absent locally | Follow the command's creation rule above. |
 
@@ -732,6 +735,14 @@ On a rewrite, use the PR's `updates[].headCommitHash` values or equivalent
 server proof.
 Never reset a branch based solely on its name, an outdated remote-tracking
 ref, patch similarity, or the disappearance of another branch.
+
+For `--rebase-local`, walk the local side of the divergence back to the
+nearest parent recorded as a head of this PR. Block if a merge or the
+end of the local history is reached first. Use Git rebase with this
+explicit base and the verified source tip. Keep other refs unchanged.
+Rebase non-current branches in temporary worktrees and the current
+branch last. On conflict, report `failed`, keep Git's rebase state, and
+identify the worktree and commands to continue, abort and clean up.
 
 Preflight all planned changes. Identify branches checked out elsewhere
 with `git worktree list`. Block a move or switch that would affect another
@@ -752,7 +763,8 @@ For `checkout`, include the switch in the selected branch's preflight.
 Switch to that branch if safe, even if other branches are blocked or fail.
 If the selected branch is blocked or its update fails, stay on the starting
 branch or detached HEAD and still create or refresh other safe branches.
-Both forms of `sync` always preserve the starting branch or detached HEAD.
+Sync preserves the starting checkout except while Git has paused a local
+rebase of the current branch in detached HEAD mode.
 
 Recheck expected local tips and worktree ownership when moving refs.
 If a branch update or switch fails, report `failed` and continue where
@@ -1210,7 +1222,7 @@ and `branches`. A detached review checkout has `checkout: null` and
 `branches: []`. Otherwise include one entry per in-scope source branch. Omit
 remote-tracking refs and all other branches. Each entry carries `branch`,
 `oldHead`, `newHead`, `action` and an optional `reason`. Actions are `created`,
-`tracked`, `unchanged`, `fast-forwarded`, `refreshed`, `ahead`, `skipped`,
+`tracked`, `unchanged`, `fast-forwarded`, `refreshed`, `rebased`, `ahead`, `skipped`,
 `blocked` or `failed`. Missing tips are null. Report absent branches on
 sync as `skipped`. Missing branches alone do not cause sync to fail.
 Give the reason for each blocked, failed or skipped action. For `blocked`

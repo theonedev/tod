@@ -349,7 +349,7 @@ Use `--comment` or `--comment-file` to post a PR comment in the same activity.
 | `tod pr edit-comment <comment-id> [content]` | Edit a comment by ID from `tod pr get-comments`. Accepts inline Markdown, `--file`, and repeatable `--attach`. |
 | `tod pr add-code-comment <ref> [content]` | Comment on any text file, including unchanged files. Use `--update-number <n>` to select a PR update (1-based, defaults to latest). Specify `--on-file` and `--from-line` (required, 1-based), `--to-line` (defaults to `--from-line`), `--file` (Markdown input, `-` for stdin), and `--draft` to save privately. |
 | `tod pr checkout <ref> [--for-write] [--json]` | Check out a PR and update already retrieved submodules. Optionally prepare [related branches](#checkout-and-sync). |
-| `tod pr sync [ref] [--json]` | Refresh [existing local source branches](#checkout-and-sync) and preserve the current branch or detached HEAD. |
+| `tod pr sync [ref] [--rebase-local] [--json]` | Refresh [existing local source branches](#checkout-and-sync). Optionally replay local commits after divergence. |
 | `tod pr current-reference` | Print the number of the single open pull request whose source branch is the current git branch. Fails if zero or multiple pull requests match. |
 | `tod pr get-query-description` | Print the OneDev pull request query DSL description (syntax reference for `--query` of `pr list`). |
 
@@ -401,6 +401,7 @@ support and a tree rooted at a configured trunk.
 tod pr checkout 102 --for-write
 tod pr checkout 102 --parents --for-write
 tod pr sync 102 --subtree
+tod pr sync 102 --rebase-local
 ```
 
 `tod pr checkout` creates missing tracking branches and switches to the
@@ -421,6 +422,21 @@ Matching upstreams allow fast-forwards and refreshes of a rewritten head
 proven to have been published on the same PR. Ahead commits are preserved
 with a warning. A different upstream, unverified divergence, another worktree
 or unsafe checkout can block individual branches. Safe branches still proceed.
+
+If the PR was rewritten while you had unpublished commits, use
+`tod pr sync --rebase-local`. For each divergent source in scope, tod finds
+the nearest previous head of that PR in the local history and replays
+only the commits after it onto the verified source tip. For example, if
+`C` was published and your branch ends in `C-D-E`, only `D` and `E` are
+replayed. Success reports `rebased`. A missing published base or a merge
+in the local commits blocks that branch. This never pushes or stashes.
+
+Commit or stash changes before rebasing the current branch. Other branches
+use temporary Git worktrees. If Git pauses, tod exits nonzero and reports
+the worktree. There, resolve conflicts, stage the files and run
+`git rebase --continue`, or run `git rebase --abort` to restore the branch.
+For a temporary worktree, run the reported `git worktree remove` command
+from your original checkout afterwards.
 
 ### Rebase and recovery
 

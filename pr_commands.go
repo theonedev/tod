@@ -602,6 +602,7 @@ func initPullRequestCommands() {
 	initRebaseFlags(prRebaseCmd)
 	prStackCmd.Flags().Bool("json", false, "Print the snapshot and whole-stack rebase plan as JSON")
 	prCheckoutCmd.Flags().Bool("for-write", false, "Require write permission in the PR source project")
+	prSyncCmd.Flags().Bool("rebase-local", false, "Replay divergent local commits onto each verified PR head without pushing")
 	for _, cmd := range []*cobra.Command{prCheckoutCmd, prSyncCmd} {
 		cmd.Flags().Bool("json", false, "Print branch results and the final checkout as JSON")
 		addScopeFlags(cmd)

@@ -187,11 +187,11 @@ func (r *stackRepo) checkSources(steps []rebaseStep) ([]commitBlocker, error) {
 			if behind, _ := r.ancestor(tip, s.SourceTip); behind {
 				continue
 			}
-			known, err := r.published(s, tip)
+			pr, err := r.verifiedPR(s)
 			if err != nil {
 				return nil, err
 			}
-			if known {
+			if pr.hasPublishedHead(tip) {
 				continue
 			}
 			reason := "unverified_divergence"

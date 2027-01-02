@@ -109,6 +109,11 @@ func TestSyncRewriteNeedsProof(t *testing.T) {
 		t.Fatal(out, err)
 	}
 	assertTestGitOutput(t, repo.dir, old, "rev-parse", "api")
+	out, _, err = runTestCommand(t, repo.dir, prSyncCmd, "2", "--rebase-local")
+	if err == nil || !strings.Contains(out, "no verified published head") {
+		t.Fatal(out, err)
+	}
+	assertTestGitOutput(t, repo.dir, old, "rev-parse", "api")
 	published = old
 	out, _, err = runTestCommand(t, repo.dir, prSyncCmd, "2", "--json")
 	if err != nil || !strings.Contains(out, `"action":"refreshed"`) || !strings.Contains(out, old) {
